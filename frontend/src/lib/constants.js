@@ -10,6 +10,11 @@ export const DIFFICULTIES = [
   { value: 'hard', label: 'কঠিন' },
 ];
 
+export const SORT_OPTIONS = [
+  { value: 'newest', label: 'নতুন আগে' },
+  { value: 'oldest', label: 'পুরোনো আগে' },
+];
+
 export const DIFFICULTY_TONE = { easy: 'emerald', medium: 'amber', hard: 'rose' };
 
 export const DIFFICULTY_LABEL = { easy: 'সহজ', medium: 'মাঝারি', hard: 'কঠিন' };

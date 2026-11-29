@@ -114,10 +114,15 @@ fn list_questions(conn: &Connection, p: &Fields) -> Result<Value> {
     let mut row_args = args.clone();
     row_args.push(SqlValue::Integer(limit));
     row_args.push(SqlValue::Integer(offset));
+    let order = if p.str("sort").eq_ignore_ascii_case("oldest") {
+        "ASC"
+    } else {
+        "DESC"
+    };
     let rows = query_questions(
         conn,
         false,
-        &format!("{tail} ORDER BY q.id LIMIT ? OFFSET ?"),
+        &format!("{tail} ORDER BY q.id {order} LIMIT ? OFFSET ?"),
         row_args,
     )?;
     let items: Vec<QuestionOut> = rows

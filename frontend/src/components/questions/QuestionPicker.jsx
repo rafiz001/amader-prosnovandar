@@ -117,6 +117,7 @@ export function QuestionPicker({
       filters.lang,
       filters.chapter_id,
       filters.type_id,
+      filters.sort,
       page.limit,
       page.offset,
     ],
@@ -129,7 +130,9 @@ export function QuestionPicker({
   const end = Math.min(total, page.offset + items.length);
   const totalPages = Math.max(1, Math.ceil(total / page.limit));
   const currentPage = Math.floor(page.offset / page.limit) + 1;
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const activeFilterCount = Object.entries(filters).filter(
+    ([key, value]) => key !== 'sort' && value
+  ).length;
   const selectedIds = new Set(selected.map((q) => q.id));
   const totalMarks = selected.reduce((sum, q) => sum + Number(q.marks || 0), 0);
 
@@ -204,8 +207,8 @@ export function QuestionPicker({
             </p>
             {category && (
               <p className="mt-0.5 text-xs font-semibold text-indigo-800">
-                এই “{category.name}” সিলেক্ট হয়েছে {bnNum(selectedInCategory)}/
-                {bnNum(categoryTotal || 0)} টি
+                এই “{category.name}” থেকে {bnNum(selectedInCategory)}/
+                {bnNum(categoryTotal || 0)} টি নির্বাচিত হয়েছে
               </p>
             )}
           </div>

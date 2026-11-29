@@ -17,6 +17,7 @@ const EMPTY_FILTERS = {
   lang: '',
   chapter_id: '',
   type_id: '',
+  sort: 'newest',
 };
 
 export function GeneratePage() {

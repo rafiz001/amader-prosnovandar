@@ -10,6 +10,7 @@ import {
   pageDimensions,
   paginateQuestions,
   paperFontSizes,
+  paperTexts,
   questionMarker,
   watermarkSettings,
 } from '../../lib/paperLayout.js';
@@ -95,14 +96,18 @@ function withTotals(paper) {
   };
 }
 
-function durationLabel(minutes, fmt) {
+function durationLabel(minutes, fmt, texts) {
   const total = Number(minutes);
   if (!Number.isFinite(total) || total <= 0) return '';
   const hours = Math.floor(total / 60);
   const mins = total % 60;
   const parts = [];
-  if (hours > 0) parts.push(`${fmt(hours)} ঘণ্টা`);
-  if (mins > 0) parts.push(`${fmt(mins)} মিনিট`);
+  if (hours > 0) {
+    parts.push(`${fmt(hours)} ${hours > 1 ? texts.hours : texts.hour}`);
+  }
+  if (mins > 0) {
+    parts.push(`${fmt(mins)} ${mins > 1 ? texts.minutes : texts.minute}`);
+  }
   return parts.join(' ');
 }
 
@@ -111,7 +116,7 @@ function textOr(value, fallback = '') {
   return String(value).trim();
 }
 
-function headerValues(paper, layout, fmt) {
+function headerValues(paper, layout, fmt, texts) {
   const meta = paper.meta || {};
   const first = (paper.questions || [])[0] || {};
   const headings = layout.headings || {};
@@ -124,7 +129,9 @@ function headerValues(paper, layout, fmt) {
       ? textOr(meta.subject_name, textOr(first.subject_name))
       : '',
     introduction: headings.introduction ? textOr(meta.introduction) : '',
-    time: headings.time ? textOr(meta.time, durationLabel(meta.duration_minutes, fmt)) : '',
+    time: headings.time
+      ? textOr(meta.time, durationLabel(meta.duration_minutes, fmt, texts))
+      : '',
     fullMarks: headings.fullMarks ? textOr(meta.full_marks, fmt(paper.total_marks)) : '',
   };
   return { ...values, hasAny: Object.values(values).some(Boolean) };
@@ -166,6 +173,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
   const showMarksRow =
     (h.time || h.fullMarks) && (editing || values.time || values.fullMarks);
   const { headerPt, titlePt } = paperFontSizes(layout);
+  const texts = paperTexts(layout.paperLang);
 
   return (
     <div className="border-b border-slate-400 pb-3 text-center">
@@ -206,7 +214,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
       {h.class &&
         (editing ? (
           <label className="mt-1 flex items-center justify-center gap-1 text-sm font-medium text-slate-700">
-            <span className="shrink-0">শ্রেণি:</span>
+            <span className="shrink-0">{texts.class}:</span>
             <input
               className={cn(EDIT_INPUT, 'max-w-[16rem] text-center text-sm font-medium')}
               value={classValue}
@@ -216,14 +224,14 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
           </label>
         ) : values.class ? (
           <p className="mt-0.5 font-medium text-slate-700" style={{ fontSize: `${headerPt}pt` }}>
-            <span className="font-semibold">শ্রেণি:</span> {values.class}
+            <span className="font-semibold">{texts.class}:</span> {values.class}
           </p>
         ) : null)}
 
       {h.subject &&
         (editing ? (
           <label className="mt-1 flex items-center justify-center gap-1 text-sm font-medium text-slate-700">
-            <span className="shrink-0">বিষয়:</span>
+            <span className="shrink-0">{texts.subject}:</span>
             <input
               className={cn(EDIT_INPUT, 'max-w-[16rem] text-center text-sm font-medium')}
               value={subjectValue}
@@ -233,7 +241,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
           </label>
         ) : values.subject ? (
           <p className="mt-0.5 font-medium text-slate-700" style={{ fontSize: `${headerPt}pt` }}>
-            <span className="font-semibold">বিষয়:</span> {values.subject}
+            <span className="font-semibold">{texts.subject}:</span> {values.subject}
           </p>
         ) : null)}
 
@@ -245,7 +253,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
           {h.time &&
             (editing ? (
               <label className="flex items-center gap-1">
-                <span>সময়:</span>
+                <span>{texts.time}:</span>
                 <input
                   className={cn(EDIT_INPUT, 'w-24')}
                   value={timeValue}
@@ -254,12 +262,12 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
                 />
               </label>
             ) : values.time ? (
-              <span>সময়: {values.time}</span>
+              <span>{texts.time}: {values.time}</span>
             ) : null)}
           {h.fullMarks &&
             (editing ? (
               <label className="ml-auto flex items-center gap-1">
-                <span>পূর্ণমান:</span>
+                <span>{texts.fullMarks}:</span>
                 <input
                   className={cn(EDIT_INPUT, 'w-20 text-right')}
                   value={fullMarksValue}
@@ -269,7 +277,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
               </label>
             ) : values.fullMarks ? (
               <span className={cn(h.time && values.time ? '' : 'ml-auto')}>
-                পূর্ণমান: {values.fullMarks}
+                {texts.fullMarks}: {values.fullMarks}
               </span>
             ) : null)}
         </div>
@@ -299,6 +307,7 @@ function QuestionBlock({
   const textAlign = align || undefined;
   const stretch = editing || !align || align === 'justify';
   const reverseMarker = align === 'right' && !editing;
+  const texts = paperTexts(layout.paperLang);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   return (
@@ -633,7 +642,7 @@ function QuestionBlock({
                 className="mt-1 font-medium text-emerald-700"
                 style={{ fontSize: `${smallPt}pt` }}
               >
-                উত্তর:{' '}
+                {texts.answer}:{' '}
                 <Markdown
                   inline
                   dir={dir}
@@ -664,10 +673,13 @@ function AnswerKeyBlock({ paper, layout, fmt }) {
   const entries = paper.answer_key || [];
   if (!entries.length) return null;
   const { questionPt } = paperFontSizes(layout);
+  const texts = paperTexts(layout.paperLang);
 
   return (
     <div className="rounded-lg border border-slate-300 p-3">
-      <h4 className="mb-1.5 text-sm font-semibold text-slate-800">উত্তরমালা</h4>
+      <h4 className="mb-1.5 text-sm font-semibold text-slate-800">
+        {texts.answerKey}
+      </h4>
       <div
         className={cn(
           'grid gap-1 text-slate-700',
@@ -938,7 +950,7 @@ function PaperContent({
   const pageName = PAGE_SIZES[l.pageSize]?.label || 'A4';
   const orientationName = l.orientation === 'landscape' ? 'আড়াআড়ি' : 'খাড়া';
   const fmt = (value) => formatNumber(value, l.numberFormat);
-  const header = headerValues(paper, l, fmt);
+  const header = headerValues(paper, l, fmt, paperTexts(l.paperLang));
   const headerTogglesOn = [
     'institute',
     'class',

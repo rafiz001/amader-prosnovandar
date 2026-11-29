@@ -1,12 +1,14 @@
 import { useResource } from '../../hooks/useResource.js';
 import { API } from '../../lib/api.js';
-import { DIFFICULTIES, KINDS, LANG_LABEL } from '../../lib/constants.js';
+import { DIFFICULTIES, KINDS, LANG_LABEL, SORT_OPTIONS } from '../../lib/constants.js';
 import { Icon } from '../Icon.jsx';
 import { Button, Card, CardHeader, Field, Input, Select } from '../ui/index.js';
 
 export function QuestionFilterPanel({ subjectId, filters, onChange, onReset }) {
   const disabled = !subjectId;
-  const activeCount = Object.values(filters).filter(Boolean).length;
+  const activeCount = Object.entries(filters).filter(
+    ([key, value]) => key !== 'sort' && value
+  ).length;
 
   const { data: chapters } = useResource(
     () => API.chapters.list(subjectId),
@@ -53,6 +55,20 @@ export function QuestionFilterPanel({ subjectId, filters, onChange, onReset }) {
               disabled={disabled}
             />
           </div>
+        </Field>
+
+        <Field label="ক্রম">
+          <Select
+            value={filters.sort || 'newest'}
+            onChange={(e) => onChange('sort', e.target.value)}
+            disabled={disabled}
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
         </Field>
 
         <Field label="অধ্যায়">

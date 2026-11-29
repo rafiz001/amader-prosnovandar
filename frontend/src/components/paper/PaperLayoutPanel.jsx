@@ -8,6 +8,7 @@ import {
   NUMBER_FORMATS,
   ORIENTATIONS,
   PAGE_SIZES,
+  PAPER_LANGS,
   QUESTION_MARKER_STYLES,
   WATERMARK_COLOR_OPTIONS,
   WATERMARK_MODES,
@@ -335,6 +336,22 @@ export function PaperLayoutPanel({ layout, onChange, hasLogo = true }) {
               onChange({ margin: e.target.value === '' ? '' : Number(e.target.value) })
             }
           />
+        </Field>
+
+        <Field
+          label="প্রশ্নপত্রের ভাষা"
+          hint="শ্রেণি, বিষয়, সময়, পূর্ণমান, উত্তরমালা ইত্যাদি নির্দিষ্ট লেখার ভাষা"
+        >
+          <Select
+            value={l.paperLang || 'bn'}
+            onChange={(e) => onChange({ paperLang: e.target.value })}
+          >
+            {PAPER_LANGS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
         </Field>
 
         <Field

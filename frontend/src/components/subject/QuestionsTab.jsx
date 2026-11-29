@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useToast } from '../../context/ToastContext.jsx';
 import { useResource } from '../../hooks/useResource.js';
 import { API } from '../../lib/api.js';
-import { DIFFICULTIES, KIND_LABEL, KINDS } from '../../lib/constants.js';
+import { DIFFICULTIES, KIND_LABEL, KINDS, SORT_OPTIONS } from '../../lib/constants.js';
 import { bnNum } from '../../lib/utils.js';
 import { Icon } from '../Icon.jsx';
 import {
@@ -27,6 +27,7 @@ export function QuestionsTab({ subjectId, version, onCreate, onEdit, onChanged }
     lang: '',
     chapter_id: '',
     type_id: '',
+    sort: 'newest',
   });
   const [page, setPage] = useState({ limit: 20, offset: 0 });
   const [deleting, setDeleting] = useState(null);
@@ -43,6 +44,7 @@ export function QuestionsTab({ subjectId, version, onCreate, onEdit, onChanged }
       filters.lang,
       filters.chapter_id,
       filters.type_id,
+      filters.sort,
       page.limit,
       page.offset,
     ]
@@ -56,7 +58,9 @@ export function QuestionsTab({ subjectId, version, onCreate, onEdit, onChanged }
   const start = total === 0 ? 0 : page.offset + 1;
   const end = Math.min(total, page.offset + items.length);
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const activeFilterCount = Object.entries(filters).filter(
+    ([key, value]) => key !== 'sort' && value
+  ).length;
 
   const updateFilter = (key) => (e) => {
     const value = e.target.value;
@@ -72,6 +76,7 @@ export function QuestionsTab({ subjectId, version, onCreate, onEdit, onChanged }
       lang: '',
       chapter_id: '',
       type_id: '',
+      sort: 'newest',
     });
     setPage((p) => ({ ...p, offset: 0 }));
   };
@@ -149,6 +154,13 @@ export function QuestionsTab({ subjectId, version, onCreate, onEdit, onChanged }
           {DIFFICULTIES.map((d) => (
             <option key={d.value} value={d.value}>
               {d.label}
+            </option>
+          ))}
+        </Select>
+        <Select value={filters.sort || 'newest'} onChange={updateFilter('sort')}>
+          {SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </Select>

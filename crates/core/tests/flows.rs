@@ -322,6 +322,57 @@ fn backup_preview_and_scoped_date_filter() {
 }
 
 #[test]
+fn questions_sort_newest_and_oldest() {
+    let mut conn = app();
+    let class = call(&mut conn, "classes.create", json!({ "name": "অষ্টম" }));
+    let class_id = class["id"].as_i64().unwrap();
+    let subject = call(
+        &mut conn,
+        "subjects.create",
+        json!({ "class_id": class_id, "name": "বিজ্ঞান" }),
+    );
+    let subject_id = subject["id"].as_i64().unwrap();
+    let plain = call(&mut conn, "types.list", json!({ "subject_id": subject_id }))
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"] == "text")
+        .unwrap()
+        .clone();
+    let first = call(
+        &mut conn,
+        "questions.create",
+        json!({ "subject_id": subject_id, "type_id": plain["id"], "text": "প্রথম প্রশ্ন" }),
+    );
+    let second = call(
+        &mut conn,
+        "questions.create",
+        json!({ "subject_id": subject_id, "type_id": plain["id"], "text": "দ্বিতীয় প্রশ্ন" }),
+    );
+    let first_id = first["id"].as_i64().unwrap();
+    let second_id = second["id"].as_i64().unwrap();
+
+    let newest = call(
+        &mut conn,
+        "questions.list",
+        json!({ "subject_id": subject_id, "sort": "newest" }),
+    );
+    assert_eq!(newest["items"][0]["id"], second_id);
+    let oldest = call(
+        &mut conn,
+        "questions.list",
+        json!({ "subject_id": subject_id, "sort": "oldest" }),
+    );
+    assert_eq!(oldest["items"][0]["id"], first_id);
+    let default = call(
+        &mut conn,
+        "questions.list",
+        json!({ "subject_id": subject_id }),
+    );
+    assert_eq!(default["items"][0]["id"], second_id);
+}
+
+#[test]
 fn filters_and_random_generation() {
     let mut conn = app();
     let class = call(&mut conn, "classes.create", json!({ "name": "নবম" }));

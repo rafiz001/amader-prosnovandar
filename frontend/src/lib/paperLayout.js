@@ -86,6 +86,55 @@ export const ALIGN_OPTIONS = [
   { value: 'justify', label: 'সারিবদ্ধ' },
 ];
 
+export const PAPER_LANGS = [
+  { value: 'bn', label: 'বাংলা' },
+  { value: 'en', label: 'ইংরেজি' },
+  { value: 'ar', label: 'আরবি' },
+];
+
+const PAPER_TEXTS = {
+  bn: {
+    class: 'শ্রেণি',
+    subject: 'বিষয়',
+    time: 'সময়',
+    fullMarks: 'পূর্ণমান',
+    answerKey: 'উত্তরমালা',
+    answer: 'উত্তর',
+    hour: 'ঘণ্টা',
+    hours: 'ঘণ্টা',
+    minute: 'মিনিট',
+    minutes: 'মিনিট',
+  },
+  en: {
+    class: 'Class',
+    subject: 'Subject',
+    time: 'Time',
+    fullMarks: 'Full Marks',
+    answerKey: 'Answer Key',
+    answer: 'Answer',
+    hour: 'hour',
+    hours: 'hours',
+    minute: 'minute',
+    minutes: 'minutes',
+  },
+  ar: {
+    class: 'الصف',
+    subject: 'الموضوع',
+    time: 'الوقت',
+    fullMarks: 'الدرجة الكاملة',
+    answerKey: 'مفتاح الإجابة',
+    answer: 'الإجابة',
+    hour: 'ساعة',
+    hours: 'ساعة',
+    minute: 'دقيقة',
+    minutes: 'دقيقة',
+  },
+};
+
+export function paperTexts(lang) {
+  return PAPER_TEXTS[lang] || PAPER_TEXTS.bn;
+}
+
 export const QUESTION_ALIGN_OPTIONS = ALIGN_OPTIONS.filter(
   (option) => option.value !== ''
 );
@@ -99,6 +148,7 @@ export const DEFAULT_LAYOUT = {
   headerFontPt: 10.5,
   questionGap: 4,
   align: '',
+  paperLang: 'bn',
   numberFormat: 'bangla',
   questionMarkerStyle: 'circle',
   markerStyle: 'bengali-dot',
