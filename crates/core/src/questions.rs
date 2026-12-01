@@ -70,11 +70,24 @@ pub struct QInput {
     pub marks: f64,
     pub font_pt: f64,
     pub align: String,
+    pub answer_align: String,
+    pub description_align: String,
     pub options: [String; 4],
     pub correct: Option<i64>,
 }
 
 pub const ALIGNS: [&str; 4] = ["left", "right", "center", "justify"];
+
+fn normalize_align(f: &crate::util::Fields, key: &str) -> Result<String> {
+    let value = f.str(key).to_lowercase();
+    if !value.is_empty() && !crate::util::contains(&ALIGNS, &value) {
+        return Err(http_err(
+            400,
+            format!("{key} must be empty or one of: {}", ALIGNS.join(", ")),
+        ));
+    }
+    Ok(value)
+}
 
 pub fn normalize_question(f: &crate::util::Fields, t: &QType, has_image: bool) -> Result<QInput> {
     let difficulty = f.str_def("difficulty", "medium").to_lowercase();
@@ -120,13 +133,9 @@ pub fn normalize_question(f: &crate::util::Fields, t: &QType, has_image: bool) -
             }
         }
     }
-    let align = f.str("align").to_lowercase();
-    if !align.is_empty() && !crate::util::contains(&ALIGNS, &align) {
-        return Err(http_err(
-            400,
-            format!("align must be empty or one of: {}", ALIGNS.join(", ")),
-        ));
-    }
+    let align = normalize_align(f, "align")?;
+    let answer_align = normalize_align(f, "answer_align")?;
+    let description_align = normalize_align(f, "description_align")?;
 
     let text = f.str("text");
     let math = f.str("math");
@@ -151,6 +160,8 @@ pub fn normalize_question(f: &crate::util::Fields, t: &QType, has_image: bool) -
         marks,
         font_pt,
         align,
+        answer_align,
+        description_align,
         options: Default::default(),
         correct: None,
     };
@@ -229,6 +240,8 @@ pub struct QuestionRow {
     pub lang: String,
     pub font_pt: f64,
     pub align: String,
+    pub answer_align: String,
+    pub description_align: String,
     pub joined: bool,
     pub subject_name: String,
     pub class_id: i64,
@@ -238,7 +251,8 @@ pub struct QuestionRow {
 const Q_SELECT: &str =
     "SELECT q.id, q.subject_id, q.type_id, t.name, t.kind, q.chapter_id, ch.name,
     q.text, q.math, q.image_id, q.option_1, q.option_2, q.option_3, q.option_4, q.correct_option,
-    q.answer, q.description, q.marks, q.difficulty, q.lang, q.font_pt, q.align";
+    q.answer, q.description, q.marks, q.difficulty, q.lang, q.font_pt, q.align,
+    q.answer_align, q.description_align";
 const Q_FROM: &str = " FROM questions q JOIN question_types t ON t.id = q.type_id LEFT JOIN chapters ch ON ch.id = q.chapter_id";
 const Q_SCOPE_SELECT: &str = ", s.name, c.id, c.name";
 const Q_SCOPE_FROM: &str =
@@ -286,10 +300,12 @@ pub fn query_questions(
             lang: row.get(19)?,
             font_pt: row.get(20)?,
             align: row.get(21)?,
+            answer_align: row.get(22)?,
+            description_align: row.get(23)?,
             joined: scope,
-            subject_name: if scope { row.get(22)? } else { String::new() },
-            class_id: if scope { row.get(23)? } else { 0 },
-            class_name: if scope { row.get(24)? } else { String::new() },
+            subject_name: if scope { row.get(24)? } else { String::new() },
+            class_id: if scope { row.get(25)? } else { 0 },
+            class_name: if scope { row.get(26)? } else { String::new() },
         })
     })?;
 
@@ -350,12 +366,15 @@ pub fn insert_question(
         SqlValue::Text(n.lang.clone()),
         SqlValue::Real(n.font_pt),
         SqlValue::Text(n.align.clone()),
+        SqlValue::Text(n.answer_align.clone()),
+        SqlValue::Text(n.description_align.clone()),
     ];
     conn.execute(
         "INSERT INTO questions
         (subject_id, chapter_id, type_id, text, math, image_id, option_1, option_2, option_3, option_4,
-         correct_option, answer, description, marks, difficulty, lang, font_pt, align)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+         correct_option, answer, description, marks, difficulty, lang, font_pt, align, answer_align,
+         description_align)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         params_from_iter(args.iter()),
     )?;
     Ok(conn.last_insert_rowid())
@@ -387,12 +406,15 @@ pub fn update_question(
         SqlValue::Text(n.lang.clone()),
         SqlValue::Real(n.font_pt),
         SqlValue::Text(n.align.clone()),
+        SqlValue::Text(n.answer_align.clone()),
+        SqlValue::Text(n.description_align.clone()),
         SqlValue::Integer(id),
     ];
     conn.execute(
         "UPDATE questions SET chapter_id=?, type_id=?, text=?, math=?, image_id=?,
         option_1=?, option_2=?, option_3=?, option_4=?, correct_option=?, answer=?, description=?,
-        marks=?, difficulty=?, lang=?, font_pt=?, align=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+        marks=?, difficulty=?, lang=?, font_pt=?, align=?, answer_align=?, description_align=?,
+        updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params_from_iter(args.iter()),
     )?;
     Ok(())
@@ -446,6 +468,8 @@ pub fn serialize_question(conn: &Connection, q: &QuestionRow, answers: bool) -> 
         lang: q.lang.clone(),
         font_pt: q.font_pt,
         align: q.align.clone(),
+        answer_align: q.answer_align.clone(),
+        description_align: q.description_align.clone(),
         dir: if is_rtl(&q.lang) { "rtl" } else { "ltr" }.to_string(),
         correct_option: None,
         answer: None,

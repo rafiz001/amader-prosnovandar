@@ -96,6 +96,10 @@ pub struct DocQuestion {
     pub font_pt: f64,
     #[serde(default)]
     pub align: String,
+    #[serde(default)]
+    pub answer_align: String,
+    #[serde(default)]
+    pub description_align: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -432,6 +436,8 @@ fn build_doc_scoped(
                     lang: q.lang.clone(),
                     font_pt: q.font_pt,
                     align: q.align.clone(),
+                    answer_align: q.answer_align.clone(),
+                    description_align: q.description_align.clone(),
                 };
                 if q.kind == "mcq" {
                     dq.options = Some(vec![

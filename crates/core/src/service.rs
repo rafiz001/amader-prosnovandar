@@ -191,6 +191,14 @@ fn update_question_op(conn: &Connection, p: &Fields) -> Result<Value> {
     merged.insert("font_pt".to_string(), number_value(cur.font_pt));
     merged.insert("align".to_string(), Value::String(cur.align.clone()));
     merged.insert(
+        "answer_align".to_string(),
+        Value::String(cur.answer_align.clone()),
+    );
+    merged.insert(
+        "description_align".to_string(),
+        Value::String(cur.description_align.clone()),
+    );
+    merged.insert(
         "description".to_string(),
         Value::String(cur.description.clone()),
     );

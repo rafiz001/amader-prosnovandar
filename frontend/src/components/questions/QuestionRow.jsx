@@ -11,6 +11,7 @@ export function QuestionRow({ q, onEdit, onDelete }) {
     <li className="flex flex-wrap items-start gap-3 px-4 py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="slate">আইডি: {bnNum(q.id)}</Badge>
           <KindBadge kind={q.kind} />
           <Badge tone="slate">{q.type}</Badge>
           {q.chapter_name && <Badge tone="indigo">{q.chapter_name}</Badge>}

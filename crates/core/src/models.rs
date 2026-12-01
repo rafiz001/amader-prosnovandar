@@ -82,6 +82,8 @@ pub struct QuestionOut {
     pub lang: String,
     pub font_pt: f64,
     pub align: String,
+    pub answer_align: String,
+    pub description_align: String,
     pub dir: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correct_option: Option<i64>,

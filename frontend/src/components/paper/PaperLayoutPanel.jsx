@@ -102,6 +102,7 @@ export function PaperLayoutPanel({ layout, onChange, hasLogo = true }) {
     headings: { ...DEFAULT_LAYOUT.headings, ...(layout?.headings || {}) },
     watermark: watermarkSettings(layout?.watermark),
   };
+  const twoUpOn = l.orientation === 'landscape' && !!l.twoUp;
   const [presets, setPresets] = useState([]);
   const [presetsLoading, setPresetsLoading] = useState(true);
   const [presetId, setPresetId] = useState('');
@@ -413,13 +414,28 @@ export function PaperLayoutPanel({ layout, onChange, hasLogo = true }) {
           />
         </Field>
 
-        <Field label="কলাম">
-          <Segmented
-            value={l.columns}
-            options={COLUMN_OPTIONS}
-            onChange={(columns) => onChange({ columns })}
+        {l.orientation === 'landscape' && (
+          <Toggle
+            label="এক পৃষ্ঠায় দুই কপি"
+            hint="প্রশ্নপত্র প্রতিটি ভাগে এক পৃষ্ঠায় ফিটলে একই প্রশ্নপত্র দুই পাশে কপি হবে"
+            checked={!!l.twoUp}
+            onChange={(twoUp) => onChange({ twoUp, ...(twoUp ? { columns: 1 } : {}) })}
           />
-        </Field>
+        )}
+
+        {!twoUpOn ? (
+          <Field label="কলাম">
+            <Segmented
+              value={l.columns}
+              options={COLUMN_OPTIONS}
+              onChange={(columns) => onChange({ columns })}
+            />
+          </Field>
+        ) : (
+          <p className="rounded-md bg-slate-50 px-2.5 py-1.5 text-xs text-slate-500">
+            দুই কপি চালু থাকলে প্রতি কপি এক কলামে থাকবে।
+          </p>
+        )}
 
         <Field label="সংখ্যার ধরন">
           <Select

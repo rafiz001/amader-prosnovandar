@@ -23,6 +23,7 @@ import { AddQuestionsModal } from './AddQuestionsModal.jsx';
 
 const MM_TO_PX = 96 / 25.4;
 const COLUMN_GAP_MM = 8;
+const COPY_GAP_MM = 10;
 const PAGE_SLACK_PX = 2;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
@@ -295,18 +296,23 @@ function QuestionBlock({
   onChange,
   onImage,
   onRemove,
+  narrow: forceNarrow,
 }) {
   const dir = q.dir || dirOf(q.lang);
-  const narrow = layout.columns === 2 || layout.pageSize === 'A5';
+  const narrow = forceNarrow ?? (layout.columns === 2 || layout.pageSize === 'A5');
   const { questionPt } = paperFontSizes(layout);
   const ownPt = questionPtOf(q);
   const effectivePt = ownPt > 0 ? ownPt : questionPt;
   const optionPt = Math.round(effectivePt * 0.95 * 10) / 10;
   const smallPt = Math.round(effectivePt * 0.86 * 10) / 10;
-  const align = q.align || layout.align || '';
-  const textAlign = align || undefined;
-  const stretch = editing || !align || align === 'justify';
-  const reverseMarker = align === 'right' && !editing;
+  const questionAlign = q.align || layout.align || '';
+  const answerAlign = q.answer_align || questionAlign;
+  const solutionAlign = q.description_align || questionAlign;
+  const questionTextAlign = questionAlign || undefined;
+  const answerTextAlign = answerAlign || undefined;
+  const solutionTextAlign = solutionAlign || undefined;
+  const stretch = editing || !questionAlign || questionAlign === 'justify';
+  const reverseMarker = questionAlign === 'right' && !editing;
   const texts = paperTexts(layout.paperLang);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -315,7 +321,7 @@ function QuestionBlock({
       className="flex gap-2"
       style={{
         flexDirection: reverseMarker ? 'row-reverse' : 'row',
-        justifyContent: align === 'center' ? 'center' : 'flex-start',
+        justifyContent: questionAlign === 'center' ? 'center' : 'flex-start',
       }}
     >
       <QuestionMarker
@@ -327,7 +333,7 @@ function QuestionBlock({
       />
       <div
         className={cn('min-w-0', stretch ? 'flex-1' : 'max-w-full')}
-        style={{ textAlign }}
+        style={{ textAlign: questionTextAlign }}
       >
         {editing ? (
           <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/30 p-2">
@@ -365,22 +371,30 @@ function QuestionBlock({
                     </button>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className={EDIT_LABEL}>সাজানো</span>
-                  {PER_QUESTION_ALIGNS.map((option) => (
-                    <button
-                      key={option.value || 'auto'}
-                      type="button"
-                      onClick={() => onChange({ align: option.value })}
-                      className={cn(
-                        'rounded border px-1.5 py-0.5 text-[10px] font-medium transition',
-                        (q.align || '') === option.value
-                          ? 'border-indigo-400 bg-indigo-100 text-indigo-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      )}
+                  {[
+                    ['প্রশ্ন', 'align'],
+                    ['উত্তর', 'answer_align'],
+                    ['সমাধান', 'description_align'],
+                  ].map(([label, key]) => (
+                    <label
+                      key={key}
+                      className="flex items-center gap-1 text-[10px] font-medium text-slate-600"
                     >
-                      {option.label}
-                    </button>
+                      <span>{label}</span>
+                      <select
+                        value={q[key] || ''}
+                        onChange={(e) => onChange({ [key]: e.target.value })}
+                        className="rounded border border-indigo-200 bg-white px-1 py-0.5 text-[10px] text-slate-700 outline-none focus:border-indigo-400"
+                      >
+                        {PER_QUESTION_ALIGNS.map((option) => (
+                          <option key={option.value || 'auto'} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   ))}
                 </div>
               </div>
@@ -421,6 +435,7 @@ function QuestionBlock({
               <textarea
                 rows={3}
                 dir={dir}
+                style={{ textAlign: questionTextAlign }}
                 className={EDIT_INPUT}
                 value={q.text || ''}
                 onChange={(e) => onChange({ text: e.target.value })}
@@ -562,6 +577,7 @@ function QuestionBlock({
                 <textarea
                   rows={2}
                   dir={dir}
+                  style={{ textAlign: answerTextAlign }}
                   className={EDIT_INPUT}
                   value={q.answer ?? ''}
                   onChange={(e) => onChange({ answer: e.target.value })}
@@ -574,6 +590,7 @@ function QuestionBlock({
               <textarea
                 rows={2}
                 dir={dir}
+                style={{ textAlign: solutionTextAlign }}
                 className={EDIT_INPUT}
                 value={q.description ?? ''}
                 onChange={(e) => onChange({ description: e.target.value })}
@@ -586,7 +603,7 @@ function QuestionBlock({
             {q.text && (
               <Markdown
                 dir={dir}
-                style={{ fontSize: `${effectivePt}pt`, textAlign }}
+                style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
                 className={cn(
                   'leading-relaxed text-slate-800',
                   dir === 'rtl' ? 'rtl-text' : 'ltr-text'
@@ -599,7 +616,7 @@ function QuestionBlock({
               <MathTex
                 tex={q.math}
                 display
-                style={{ fontSize: `${effectivePt}pt` }}
+                style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
                 className="mt-1 text-slate-700"
               />
             )}
@@ -627,7 +644,7 @@ function QuestionBlock({
                     <Markdown
                       inline
                       dir={dir}
-                      style={{ fontSize: `${optionPt}pt`, textAlign }}
+                      style={{ fontSize: `${optionPt}pt`, textAlign: questionTextAlign }}
                       className="text-slate-700"
                     >
                       {opt}
@@ -640,13 +657,13 @@ function QuestionBlock({
             {showAnswers && q.answer != null && q.kind !== 'mcq' && (
               <div
                 className="mt-1 font-medium text-emerald-700"
-                style={{ fontSize: `${smallPt}pt` }}
+                style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
               >
                 {texts.answer}:{' '}
                 <Markdown
                   inline
                   dir={dir}
-                  style={{ fontSize: `${smallPt}pt`, textAlign }}
+                  style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
                   className="font-medium text-emerald-700"
                 >
                   {String(q.answer)}
@@ -656,7 +673,7 @@ function QuestionBlock({
             {showAnswers && q.description && (
               <Markdown
                 dir={dir}
-                style={{ fontSize: `${smallPt}pt`, textAlign }}
+                style={{ fontSize: `${smallPt}pt`, textAlign: solutionTextAlign }}
                 className="mt-1 text-slate-500"
               >
                 {q.description}
@@ -714,6 +731,54 @@ function AnswerKeyBlock({ paper, layout, fmt }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function PageWatermark({ watermark, logo, image, textScale = 1 }) {
+  if (!watermark || watermark.mode === 'none') return null;
+  const mode = watermark.mode;
+  const size = Math.min(100, Math.max(5, Number(watermark.size) || 55));
+  const opacity = Math.min(100, Math.max(0, Number(watermark.opacity) || 0)) / 100;
+  const textSize =
+    Math.min(400, Math.max(8, Number(watermark.textSize) || 96)) * textScale;
+  const filter = watermark.grayscale ? 'grayscale(1)' : 'none';
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden"
+    >
+      {mode === 'logo' && logo && (
+        <img
+          src={logo}
+          alt=""
+          className="pointer-events-none select-none object-contain"
+          style={{ width: `${size}%`, maxHeight: '80%', opacity, filter }}
+        />
+      )}
+      {mode === 'image' && image && (
+        <img
+          src={image}
+          alt=""
+          className="pointer-events-none select-none object-contain"
+          style={{ width: `${size}%`, maxHeight: '80%', opacity, filter }}
+        />
+      )}
+      {mode === 'text' && watermark.text && (
+        <span
+          className="pointer-events-none select-none whitespace-nowrap font-bold"
+          style={{
+            transform: `rotate(${Number(watermark.angle) || 0}deg)`,
+            fontSize: `${textSize}px`,
+            color: watermark.color,
+            opacity,
+            lineHeight: 1.15,
+          }}
+        >
+          {watermark.text}
+        </span>
+      )}
     </div>
   );
 }
@@ -947,6 +1012,8 @@ function PaperContent({
   const contentWidth = dims.width - margin * 2;
   const twoCols = l.columns === 2;
   const colWidth = twoCols ? (contentWidth - COLUMN_GAP_MM) / 2 : contentWidth;
+  const copyWidth = (contentWidth - COPY_GAP_MM) / 2;
+  const twoUpCandidate = l.orientation === 'landscape' && !!l.twoUp && !editing;
   const pageName = PAGE_SIZES[l.pageSize]?.label || 'A4';
   const orientationName = l.orientation === 'landscape' ? 'আড়াআড়ি' : 'খাড়া';
   const fmt = (value) => formatNumber(value, l.numberFormat);
@@ -970,10 +1037,6 @@ function PaperContent({
     paper.answer_key.length > 0;
   const watermarkLogo = paper.institute?.logo_url || '';
   const watermarkImage = l.watermark.image || '';
-  const watermarkMode = l.watermark.mode;
-  const watermarkWidth = Math.min(100, Math.max(5, Number(l.watermark.size) || 55));
-  const watermarkOpacity =
-    Math.min(100, Math.max(0, Number(l.watermark.opacity) || 0)) / 100;
   const questionGapMm = Math.min(20, Math.max(0, Number(l.questionGap) || 0));
   const questionGapStyle = { paddingBottom: `${questionGapMm}mm` };
   const subjectId = paper.meta?.subject_id ?? questions[0]?.subject_id ?? '';
@@ -984,33 +1047,65 @@ function PaperContent({
   const measureRef = useRef(null);
   const pagesKeyRef = useRef('');
   const [pages, setPages] = useState([]);
+  const [twoUpActive, setTwoUpActive] = useState(false);
+  const twoUpView = twoUpActive && twoUpCandidate;
 
   useLayoutEffect(() => {
     const root = measureRef.current;
     if (!root) return;
     let alive = true;
 
+    const measure = (selector) => {
+      const container = root.querySelector(selector);
+      if (!container) return null;
+      const headerEl = container.querySelector('[data-measure="header"]');
+      const answerEl = container.querySelector('[data-measure="answer"]');
+      const questionEls = Array.from(container.querySelectorAll('[data-measure="q"]'));
+      return {
+        headerHeight: headerEl ? headerEl.getBoundingClientRect().height : 0,
+        answerHeight: answerEl ? answerEl.getBoundingClientRect().height : 0,
+        heights: questionEls.map((el) => el.getBoundingClientRect().height),
+      };
+    };
+
     const compute = () => {
       if (!alive) return;
-      const headerEl = root.querySelector('[data-measure="header"]');
-      const answerEl = root.querySelector('[data-measure="answer"]');
-      const questionEls = Array.from(root.querySelectorAll('[data-measure="q"]'));
-      const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 0;
-      const answerHeight = answerEl ? answerEl.getBoundingClientRect().height : 0;
-      const heights = questionEls.map((el) => el.getBoundingClientRect().height);
       const contentHeight = (dims.height - margin * 2) * MM_TO_PX - PAGE_SLACK_PX;
-      const next = paginateQuestions(heights, {
-        contentHeight,
-        headerHeight,
-        hasHeader: headerShown,
-        columns: twoCols ? 2 : 1,
-        answerKey: answerShown && answerHeight > 0,
-      });
+      const normal = measure('[data-measure-root="normal"]');
+      const normalPages = normal
+        ? paginateQuestions(normal.heights, {
+            contentHeight,
+            headerHeight: normal.headerHeight,
+            hasHeader: headerShown,
+            columns: twoCols ? 2 : 1,
+            answerKey: answerShown && normal.answerHeight > 0,
+          })
+        : [];
 
-      const key = JSON.stringify(next);
+      let nextPages = normalPages;
+      let active = false;
+      if (twoUpCandidate) {
+        const copy = measure('[data-measure-root="two-up"]');
+        if (copy) {
+          const copyPages = paginateQuestions(copy.heights, {
+            contentHeight,
+            headerHeight: copy.headerHeight,
+            hasHeader: headerShown,
+            columns: 1,
+            answerKey: answerShown && copy.answerHeight > 0,
+          });
+          if (copyPages.length === 1) {
+            nextPages = copyPages;
+            active = true;
+          }
+        }
+      }
+
+      const key = JSON.stringify({ twoUp: active, pages: nextPages });
       if (key !== pagesKeyRef.current) {
         pagesKeyRef.current = key;
-        setPages(next);
+        setTwoUpActive(active);
+        setPages(nextPages);
       }
     };
 
@@ -1036,6 +1131,8 @@ function PaperContent({
     headerShown,
     answerShown,
     editing,
+    twoUpCandidate,
+    copyWidth,
   ]);
 
   const headerProps = {
@@ -1057,6 +1154,10 @@ function PaperContent({
     onImage: (file) => patchImage(index, file),
     onRemove: () => removeQuestion(index),
   });
+  const copyQuestionProps = (q, index) => ({
+    ...questionProps(q, index),
+    narrow: true,
+  });
 
   return (
     <div className="space-y-4 print:space-y-0">
@@ -1070,28 +1171,53 @@ function PaperContent({
           position: 'fixed',
           left: '-10000px',
           top: 0,
-          width: `${contentWidth}mm`,
           visibility: 'hidden',
           pointerEvents: 'none',
         }}
       >
-        {headerShown && (
-          <div data-measure="header" className="pb-4">
-            <PaperHeader {...headerProps} />
-          </div>
-        )}
-        {questions.map((q, index) => (
-          <div
-            key={`m-${q.id ?? index}`}
-            data-measure="q"
-            style={{ width: `${colWidth}mm`, ...questionGapStyle }}
-          >
-            <QuestionBlock {...questionProps(q, index)} />
-          </div>
-        ))}
-        {answerShown && (
-          <div data-measure="answer" className="pt-2">
-            <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+        <div data-measure-root="normal" style={{ width: `${contentWidth}mm` }}>
+          {headerShown && (
+            <div data-measure="header" className="pb-4">
+              <PaperHeader {...headerProps} />
+            </div>
+          )}
+          {questions.map((q, index) => (
+            <div
+              key={`m-${q.id ?? index}`}
+              data-measure="q"
+              style={{ width: `${colWidth}mm`, ...questionGapStyle }}
+            >
+              <QuestionBlock {...questionProps(q, index)} />
+            </div>
+          ))}
+          {answerShown && (
+            <div data-measure="answer" className="pt-2">
+              <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+            </div>
+          )}
+        </div>
+
+        {twoUpCandidate && (
+          <div data-measure-root="two-up" style={{ width: `${copyWidth}mm` }}>
+            {headerShown && (
+              <div data-measure="header" className="pb-4">
+                <PaperHeader {...headerProps} />
+              </div>
+            )}
+            {questions.map((q, index) => (
+              <div
+                key={`m2-${q.id ?? index}`}
+                data-measure="q"
+                style={{ width: `${copyWidth}mm`, ...questionGapStyle }}
+              >
+                <QuestionBlock {...copyQuestionProps(q, index)} />
+              </div>
+            ))}
+            {answerShown && (
+              <div data-measure="answer" className="pt-2">
+                <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1102,7 +1228,8 @@ function PaperContent({
         </Button>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="slate">
-            {pageName} · {orientationName} · {fmt(l.columns)} কলাম
+            {pageName} · {orientationName} ·{' '}
+            {twoUpView ? '২ কপি' : `${fmt(l.columns)} কলাম`}
             {pages.length > 0 ? ` · ${fmt(pages.length)} পৃষ্ঠা` : ''}
           </Badge>
           <Badge tone="indigo">{fmt(paper.total_questions)}টি প্রশ্ন</Badge>
@@ -1198,75 +1325,96 @@ function PaperContent({
                 padding: `${margin}mm`,
               }}
             >
-              {watermarkMode !== 'none' && (
+              {twoUpView ? (
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden"
+                  className="relative z-10 flex min-h-0 flex-1"
+                  style={{ columnGap: `${COPY_GAP_MM}mm` }}
                 >
-                  {watermarkMode === 'logo' && watermarkLogo && (
-                    <img
-                      src={watermarkLogo}
-                      alt=""
-                      className="pointer-events-none select-none object-contain"
-                      style={{
-                        width: `${watermarkWidth}%`,
-                        maxHeight: '80%',
-                        opacity: watermarkOpacity,
-                        filter: l.watermark.grayscale ? 'grayscale(1)' : 'none',
-                      }}
-                    />
+                  {[0, 1].map((copyIndex) => (
+                    <div
+                      key={copyIndex}
+                      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+                    >
+                      <PageWatermark
+                        watermark={l.watermark}
+                        logo={watermarkLogo}
+                        image={watermarkImage}
+                        textScale={copyWidth / contentWidth}
+                      />
+
+                      {page.header && (
+                        <div className="relative z-10 shrink-0 pb-4">
+                          <PaperHeader {...headerProps} />
+                        </div>
+                      )}
+
+                      <div className="relative z-10 min-h-0 flex-1">
+                        {(page.questions || []).map((questionIndex) => {
+                          const q = questions[questionIndex];
+                          if (!q) return null;
+                          return (
+                            <div
+                              key={`${copyIndex}-${q.id ?? questionIndex}`}
+                              style={questionGapStyle}
+                            >
+                              <QuestionBlock {...copyQuestionProps(q, questionIndex)} />
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <span
+                        className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                        style={{ bottom: '2mm' }}
+                      >
+                        {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <PageWatermark
+                    watermark={l.watermark}
+                    logo={watermarkLogo}
+                    image={watermarkImage}
+                  />
+
+                  {page.header && (
+                    <div className="relative z-10 shrink-0 pb-4">
+                      <PaperHeader {...headerProps} />
+                    </div>
                   )}
-                  {watermarkMode === 'image' && watermarkImage && (
-                    <img
-                      src={watermarkImage}
-                      alt=""
-                      className="pointer-events-none select-none object-contain"
+
+                  {page.answerKey ? (
+                    <div className="relative z-10 min-h-0 flex-1">
+                      <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+                    </div>
+                  ) : twoCols ? (
+                    <div
+                      className="relative z-10 grid min-h-0 flex-1"
                       style={{
-                        width: `${watermarkWidth}%`,
-                        maxHeight: '80%',
-                        opacity: watermarkOpacity,
-                        filter: l.watermark.grayscale ? 'grayscale(1)' : 'none',
-                      }}
-                    />
-                  )}
-                  {watermarkMode === 'text' && l.watermark.text && (
-                    <span
-                      className="pointer-events-none select-none whitespace-nowrap font-bold"
-                      style={{
-                        transform: `rotate(${Number(l.watermark.angle) || 0}deg)`,
-                        fontSize: `${Number(l.watermark.textSize) || 96}px`,
-                        color: l.watermark.color,
-                        opacity: watermarkOpacity,
-                        lineHeight: 1.15,
+                        gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
+                        columnGap: `${COLUMN_GAP_MM}mm`,
                       }}
                     >
-                      {l.watermark.text}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {page.header && (
-                <div className="relative z-10 shrink-0 pb-4">
-                  <PaperHeader {...headerProps} />
-                </div>
-              )}
-
-              {page.answerKey ? (
-                <div className="relative z-10 min-h-0 flex-1">
-                  <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
-                </div>
-              ) : twoCols ? (
-                <div
-                  className="relative z-10 grid min-h-0 flex-1"
-                  style={{
-                    gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
-                    columnGap: `${COLUMN_GAP_MM}mm`,
-                  }}
-                >
-                  {(page.columns || []).map((column, columnIndex) => (
-                    <div key={columnIndex} className="min-w-0">
-                      {column.map((questionIndex) => {
+                      {(page.columns || []).map((column, columnIndex) => (
+                        <div key={columnIndex} className="min-w-0">
+                          {column.map((questionIndex) => {
+                            const q = questions[questionIndex];
+                            if (!q) return null;
+                            return (
+                              <div key={q.id ?? questionIndex} style={questionGapStyle}>
+                                <QuestionBlock {...questionProps(q, questionIndex)} />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="relative z-10 min-h-0 flex-1">
+                      {(page.questions || []).map((questionIndex) => {
                         const q = questions[questionIndex];
                         if (!q) return null;
                         return (
@@ -1276,28 +1424,16 @@ function PaperContent({
                         );
                       })}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="relative z-10 min-h-0 flex-1">
-                  {(page.questions || []).map((questionIndex) => {
-                    const q = questions[questionIndex];
-                    if (!q) return null;
-                    return (
-                      <div key={q.id ?? questionIndex} style={questionGapStyle}>
-                        <QuestionBlock {...questionProps(q, questionIndex)} />
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                  )}
 
-              <span
-                className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
-                style={{ bottom: '2mm' }}
-              >
-                {fmt(pageIndex + 1)} / {fmt(pages.length)}
-              </span>
+                  <span
+                    className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                    style={{ bottom: '2mm' }}
+                  >
+                    {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                  </span>
+                </>
+              )}
             </section>
           ))}
         </div>

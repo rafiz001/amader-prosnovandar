@@ -143,6 +143,7 @@ export const DEFAULT_LAYOUT = {
   pageSize: 'A4',
   orientation: 'portrait',
   columns: 1,
+  twoUp: false,
   margin: 14,
   questionFontPt: 10,
   headerFontPt: 10.5,

@@ -905,6 +905,67 @@ fn layout_presets_are_saved_and_restored_by_full_backup() {
     );
 }
 
+#[test]
+fn per_field_alignment_is_stored_and_preserved() {
+    let mut conn = app();
+    let class = call(&mut conn, "classes.create", json!({ "name": "নবম শ্রেণি" }));
+    let class_id = class["id"].as_i64().unwrap();
+    let subject = call(
+        &mut conn,
+        "subjects.create",
+        json!({ "class_id": class_id, "name": "বাংলা" }),
+    );
+    let subject_id = subject["id"].as_i64().unwrap();
+    let plain = call(&mut conn, "types.list", json!({ "subject_id": subject_id }))
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"] == "text")
+        .unwrap()
+        .clone();
+
+    let question = call(
+        &mut conn,
+        "questions.create",
+        json!({
+            "subject_id": subject_id,
+            "type_id": plain["id"],
+            "text": "প্রশ্ন",
+            "answer": "উত্তর",
+            "description": "সমাধান",
+            "align": "center",
+            "answer_align": "right",
+            "description_align": "justify"
+        }),
+    );
+    let id = question["id"].as_i64().unwrap();
+    assert_eq!(question["align"], "center");
+    assert_eq!(question["answer_align"], "right");
+    assert_eq!(question["description_align"], "justify");
+
+    let updated = call(
+        &mut conn,
+        "questions.update",
+        json!({ "id": id, "text": "পরিবর্তিত প্রশ্ন" }),
+    );
+    assert_eq!(updated["align"], "center");
+    assert_eq!(updated["answer_align"], "right");
+    assert_eq!(updated["description_align"], "justify");
+
+    let err = service::call(
+        &mut conn,
+        "questions.create",
+        json!({
+            "subject_id": subject_id,
+            "type_id": plain["id"],
+            "text": "ভুল সারিবদ্ধতা",
+            "align": "diagonal"
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(err.status, 400);
+}
+
 fn base64_decode(text: &str) -> Vec<u8> {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD

@@ -14,6 +14,32 @@ const clampPt = (value) =>
 
 const DEFAULT_QUESTION_PT = 10;
 
+function AlignButtons({ value, onChange }) {
+  return (
+    <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+      {ALIGN_OPTIONS.map((option) => {
+        const active = (value || '') === option.value;
+        return (
+          <button
+            key={option.value || 'auto'}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'rounded-md px-2 py-1 text-[11px] font-medium transition',
+              active
+                ? 'bg-white text-indigo-700 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
   const toast = useToast();
   const isEdit = questionId != null;
@@ -40,6 +66,8 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     lang: 'bn',
     font_pt: 0,
     align: '',
+    answer_align: '',
+    description_align: '',
   };
 
   const [form, setForm] = useState(emptyForm);
@@ -74,6 +102,8 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
       lang: existing.lang || 'bn',
       font_pt: Number(existing.font_pt) || 0,
       align: existing.align || '',
+      answer_align: existing.answer_align || '',
+      description_align: existing.description_align || '',
     });
     setRemoveImage(false);
     setImageFile(null);
@@ -162,6 +192,8 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
       lang: form.lang,
       font_pt: Number(form.font_pt) || 0,
       align: form.align || '',
+      answer_align: form.answer_align || '',
+      description_align: form.description_align || '',
     };
     if (kind === 'mcq') {
       payload.options = form.options;
@@ -186,6 +218,8 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     fd.append('lang', form.lang);
     fd.append('font_pt', String(Number(form.font_pt) || 0));
     fd.append('align', form.align || '');
+    fd.append('answer_align', form.answer_align || '');
+    fd.append('description_align', form.description_align || '');
 
     if (kind === 'mcq') {
       form.options.forEach((o, i) => fd.append(`option_${i + 1}`, o));
@@ -299,6 +333,7 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
               rows={4}
               value={form.text}
               onChange={(v) => setForm((f) => ({ ...f, text: v }))}
+              align={form.align}
               placeholder="সমীকরণ $x^2-5x+6=0$ এর বীজ কত?"
             />
           </Field>
@@ -380,6 +415,7 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
                 rows={3}
                 value={form.answer}
                 onChange={(v) => setForm((f) => ({ ...f, answer: v }))}
+                align={form.answer_align || form.align}
                 placeholder="ঐচ্ছিক আদর্শ উত্তর"
               />
             </Field>
@@ -390,6 +426,7 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
               rows={3}
               value={form.description}
               onChange={(v) => setForm((f) => ({ ...f, description: v }))}
+              align={form.description_align || form.align}
               placeholder="ঐচ্ছিক সমাধান বা ব্যাখ্যা"
             />
           </Field>
@@ -484,7 +521,7 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
           </div>
 
           {/* Typography */}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-4">
             <Field
               label="লেখার আকার (pt)"
               hint={
@@ -545,17 +582,25 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
                 )}
               </div>
             </Field>
-            <Field label="সারিবদ্ধতা" hint="প্রশ্নপত্রে এই প্রশ্নের লেখা কীভাবে সাজানো হবে">
-              <Select
-                value={form.align || ''}
-                onChange={(e) => setForm((f) => ({ ...f, align: e.target.value }))}
-              >
-                {ALIGN_OPTIONS.map((option) => (
-                  <option key={option.value || 'auto'} value={option.value}>
-                    {option.label}
-                  </option>
+            <Field label="সারিবদ্ধতা" hint="প্রশ্ন, উত্তর ও সমাধান আলাদাভাবে সাজান">
+              <div className="space-y-2">
+                {[
+                  ['প্রশ্নের লেখা', 'align'],
+                  ['আদর্শ উত্তর', 'answer_align'],
+                  ['ব্যাখ্যা / সমাধান', 'description_align'],
+                ].map(([label, key]) => (
+                  <div
+                    key={key}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                  >
+                    <span className="text-xs font-semibold text-slate-600">{label}</span>
+                    <AlignButtons
+                      value={form[key]}
+                      onChange={(value) => setForm((f) => ({ ...f, [key]: value }))}
+                    />
+                  </div>
                 ))}
-              </Select>
+              </div>
             </Field>
           </div>
         </form>

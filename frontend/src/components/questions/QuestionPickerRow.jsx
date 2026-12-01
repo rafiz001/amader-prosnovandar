@@ -46,6 +46,7 @@ export function QuestionPickerRow({ q, selected, onToggle, locked = false }) {
         )}
       >
         <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="slate">আইডি: {bnNum(q.id)}</Badge>
           {locked && <Badge tone="emerald">যোগ করা হয়েছে</Badge>}
           <KindBadge kind={q.kind} />
           <Badge tone="slate">{q.type}</Badge>

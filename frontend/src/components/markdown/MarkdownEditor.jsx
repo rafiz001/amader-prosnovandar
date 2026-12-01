@@ -51,6 +51,7 @@ export function MarkdownEditor({
   rows = 4,
   placeholder,
   dir,
+  align,
   className,
 }) {
   const taRef = useRef(null);
@@ -64,6 +65,7 @@ export function MarkdownEditor({
   const [tableCols, setTableCols] = useState(3);
   const [tableRange, setTableRange] = useState(null);
   const [fontSizePt, setFontSizePt] = useState(12);
+  const textAlign = align || undefined;
 
   const getSelection = () => {
     const el = taRef.current;
@@ -369,7 +371,7 @@ export function MarkdownEditor({
       {mode === 'preview' ? (
         <div dir={dir} className="min-h-[6rem] px-3 py-2">
           {value.trim() ? (
-            <Markdown dir={dir} className="text-sm text-slate-800">
+            <Markdown dir={dir} className="text-sm text-slate-800" style={{ textAlign }}>
               {value}
             </Markdown>
           ) : (
@@ -384,6 +386,7 @@ export function MarkdownEditor({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           dir={dir}
+          style={{ textAlign }}
           className="w-full resize-y border-0 bg-white px-3 py-2 text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0"
         />
       )}
