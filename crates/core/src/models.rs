@@ -76,6 +76,7 @@ pub struct QuestionOut {
     pub text: String,
     pub math: String,
     pub image_url: Option<String>,
+    pub answer_image_url: Option<String>,
     pub options: Option<Vec<String>>,
     pub marks: f64,
     pub difficulty: String,

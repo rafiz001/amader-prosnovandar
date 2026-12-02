@@ -30,6 +30,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "006_question_align.sql",
         include_str!("../../../migrations/006_question_align.sql"),
     ),
+    (
+        "007_answer_image.sql",
+        include_str!("../../../migrations/007_answer_image.sql"),
+    ),
 ];
 
 fn base_pragmas(conn: &Connection) -> Result<()> {

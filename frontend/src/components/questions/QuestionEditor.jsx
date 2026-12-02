@@ -40,6 +40,62 @@ function AlignButtons({ value, onChange }) {
   );
 }
 
+function ImageField({ label, previewSrc, alt, emptyLabel, inputRef, onPick, onClear }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+      </p>
+      {previewSrc ? (
+        <div className="relative inline-block">
+          <img
+            src={previewSrc}
+            alt={alt}
+            className="max-h-44 rounded-lg object-contain"
+          />
+          <button
+            type="button"
+            onClick={onClear}
+            className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-rose-600 text-white shadow-sm hover:bg-rose-700"
+            aria-label="ছবি সরান"
+          >
+            <Icon name="x" className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-sm text-slate-500 transition hover:border-indigo-300 hover:text-indigo-600"
+        >
+          <Icon name="upload" className="h-4 w-4" />
+          {emptyLabel}
+        </button>
+      )}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          onPick(file);
+        }}
+      />
+      {previewSrc && (
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
+        >
+          ছবি বদলান
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
   const toast = useToast();
   const isEdit = questionId != null;
@@ -74,8 +130,12 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [removeImage, setRemoveImage] = useState(false);
+  const [answerImageFile, setAnswerImageFile] = useState(null);
+  const [answerImagePreview, setAnswerImagePreview] = useState(null);
+  const [removeAnswerImage, setRemoveAnswerImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef(null);
+  const answerFileRef = useRef(null);
 
   /* populate from existing question (edit mode) */
   useEffect(() => {
@@ -108,6 +168,9 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     setRemoveImage(false);
     setImageFile(null);
     setImagePreview(null);
+    setRemoveAnswerImage(false);
+    setAnswerImageFile(null);
+    setAnswerImagePreview(null);
   }, [existing]);
 
   /* default the type selector (create mode) */
@@ -124,24 +187,44 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     };
   }, [imagePreview]);
 
+  useEffect(() => {
+    return () => {
+      if (answerImagePreview) URL.revokeObjectURL(answerImagePreview);
+    };
+  }, [answerImagePreview]);
+
   const selectedType = (types || []).find((t) => t.id === Number(form.type_id));
   const kind = selectedType?.kind || 'text';
 
   const previewSrc =
     imagePreview || (!removeImage && existing?.image_url ? existing.image_url : null);
+  const answerPreviewSrc =
+    answerImagePreview ||
+    (!removeAnswerImage && existing?.answer_image_url ? existing.answer_image_url : null);
 
-  const onPickImage = (file) => {
+  const pickImageFile = (file, setFile, setPreview, setRemove, preview) => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       toast.error('ছবিটি ৫ মেগাবাইট বা তার কম হতে হবে');
-      if (fileRef.current) fileRef.current.value = '';
       return;
     }
-    if (imagePreview) URL.revokeObjectURL(imagePreview);
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setRemoveImage(false);
+    if (preview) URL.revokeObjectURL(preview);
+    setFile(file);
+    setPreview(URL.createObjectURL(file));
+    setRemove(false);
   };
+
+  const onPickImage = (file) =>
+    pickImageFile(file, setImageFile, setImagePreview, setRemoveImage, imagePreview);
+
+  const onPickAnswerImage = (file) =>
+    pickImageFile(
+      file,
+      setAnswerImageFile,
+      setAnswerImagePreview,
+      setRemoveAnswerImage,
+      answerImagePreview
+    );
 
   const clearImage = () => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
@@ -149,6 +232,14 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     setImagePreview(null);
     setRemoveImage(true);
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const clearAnswerImage = () => {
+    if (answerImagePreview) URL.revokeObjectURL(answerImagePreview);
+    setAnswerImageFile(null);
+    setAnswerImagePreview(null);
+    setRemoveAnswerImage(true);
+    if (answerFileRef.current) answerFileRef.current.value = '';
   };
 
   const validate = () => {
@@ -231,6 +322,9 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     if (imageFile) fd.append('image', imageFile);
     else if (isEdit && removeImage) fd.append('remove_image', 'true');
 
+    if (answerImageFile) fd.append('answer_image', answerImageFile);
+    else if (isEdit && removeAnswerImage) fd.append('remove_answer_image', 'true');
+
     return fd;
   };
 
@@ -238,7 +332,10 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
     e?.preventDefault?.();
     if (!validate()) return;
 
-    const needsMultipart = !!imageFile || (isEdit && removeImage);
+    const needsMultipart =
+      !!imageFile ||
+      !!answerImageFile ||
+      (isEdit && (removeImage || removeAnswerImage));
     setSaving(true);
     try {
       if (isEdit) {
@@ -338,6 +435,17 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
             />
           </Field>
 
+          {/* Figure */}
+          <ImageField
+            label="প্রশ্নের চিত্র"
+            previewSrc={previewSrc}
+            alt="প্রশ্নের চিত্রের পূর্বরূপ"
+            emptyLabel="প্রশ্নের চিত্র সংযুক্ত করতে ক্লিক করুন (পিএনজি, জেপিইজি, জিআইএফ, ওয়েবপি · সর্বোচ্চ ৫ মেগাবাইট)"
+            inputRef={fileRef}
+            onPick={onPickImage}
+            onClear={clearImage}
+          />
+
           {/* Kind-specific fields */}
           {kind === 'mcq' && (
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
@@ -421,6 +529,16 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
             </Field>
           )}
 
+          <ImageField
+            label="উত্তরের চিত্র"
+            previewSrc={answerPreviewSrc}
+            alt="উত্তরের চিত্রের পূর্বরূপ"
+            emptyLabel="উত্তরের চিত্র সংযুক্ত করতে ক্লিক করুন (পিএনজি, জেপিইজি, জিআইএফ, ওয়েবপি · সর্বোচ্চ ৫ মেগাবাইট)"
+            inputRef={answerFileRef}
+            onPick={onPickAnswerImage}
+            onClear={clearAnswerImage}
+          />
+
           <Field label="ব্যাখ্যা / সমাধান" hint="মার্কডাউন ও গণিত সমর্থিত">
             <MarkdownEditor
               rows={3}
@@ -430,55 +548,6 @@ export function QuestionEditor({ subjectId, questionId, onClose, onSaved }) {
               placeholder="ঐচ্ছিক সমাধান বা ব্যাখ্যা"
             />
           </Field>
-
-          {/* Figure */}
-          <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              চিত্র
-            </p>
-            {previewSrc ? (
-              <div className="relative inline-block">
-                <img
-                  src={previewSrc}
-                  alt="চিত্রের পূর্বরূপ"
-                  className="max-h-44 rounded-lg border border-slate-200 bg-slate-50 object-contain p-2"
-                />
-                <button
-                  type="button"
-                  onClick={clearImage}
-                  className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-rose-600 text-white shadow-sm hover:bg-rose-700"
-                  aria-label="ছবি সরান"
-                >
-                  <Icon name="x" className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-sm text-slate-500 transition hover:border-indigo-300 hover:text-indigo-600"
-              >
-                <Icon name="upload" className="h-4 w-4" />
-                ছবি সংযুক্ত করতে ক্লিক করুন (পিএনজি, জেপিইজি, জিআইএফ, ওয়েবপি · সর্বোচ্চ ৫ মেগাবাইট)
-              </button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
-              className="hidden"
-              onChange={(e) => onPickImage(e.target.files?.[0])}
-            />
-            {previewSrc && (
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
-              >
-                ছবি বদলান
-              </button>
-            )}
-          </div>
 
           {/* Marks / difficulty / lang */}
           <div className="grid gap-4 sm:grid-cols-3">

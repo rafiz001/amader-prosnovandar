@@ -966,6 +966,96 @@ fn per_field_alignment_is_stored_and_preserved() {
     assert_eq!(err.status, 400);
 }
 
+#[test]
+fn answer_image_can_be_added_kept_exported_and_removed() {
+    let mut conn = app();
+    let class = call(&mut conn, "classes.create", json!({ "name": "অষ্টম শ্রেণি" }));
+    let class_id = class["id"].as_i64().unwrap();
+    let subject = call(
+        &mut conn,
+        "subjects.create",
+        json!({ "class_id": class_id, "name": "বিজ্ঞান" }),
+    );
+    let subject_id = subject["id"].as_i64().unwrap();
+    let plain = call(&mut conn, "types.list", json!({ "subject_id": subject_id }))
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["kind"] == "text")
+        .unwrap()
+        .clone();
+
+    // 1x1 transparent PNG.
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let question = call(
+        &mut conn,
+        "questions.create",
+        json!({
+            "subject_id": subject_id,
+            "type_id": plain["id"],
+            "text": "চিত্রটি কী?",
+            "answer": "একটি বিন্দু",
+            "answer_image": { "data_base64": png }
+        }),
+    );
+    let id = question["id"].as_i64().unwrap();
+    let url = question["answer_image_url"].as_str().unwrap();
+    assert!(url.starts_with("data:image/png;base64,"));
+
+    // Updating other fields keeps the answer image.
+    let updated = call(
+        &mut conn,
+        "questions.update",
+        json!({ "id": id, "text": "পরিবর্তিত প্রশ্ন" }),
+    );
+    assert_eq!(updated["answer_image_url"], url);
+
+    // JSON export carries the answer image under its own file key.
+    let exported = call(
+        &mut conn,
+        "export",
+        json!({ "format": "json", "include_files": true }),
+    );
+    let doc: Value =
+        serde_json::from_slice(&base64_decode(exported["data_base64"].as_str().unwrap())).unwrap();
+    let exported_question = &doc["classes"][0]["subjects"][0]["questions"][0];
+    assert!(exported_question["answer_image"].as_str().is_some());
+    assert!(exported_question["image"].is_null());
+
+    let mut fresh = app();
+    let stats = call(
+        &mut fresh,
+        "import",
+        json!({
+            "data_base64": exported["data_base64"],
+            "filename": "export.json",
+            "mode": "merge"
+        }),
+    );
+    assert_eq!(stats["questions_added"], 1);
+    let imported = call(
+        &mut fresh,
+        "questions.list",
+        json!({ "subject_id": 1, "limit": 10 }),
+    );
+    assert!(imported["items"][0]["answer_image_url"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:image/png;base64,"));
+
+    // Removing it also purges the now-unused file row.
+    let removed = call(
+        &mut conn,
+        "questions.update",
+        json!({ "id": id, "remove_answer_image": true }),
+    );
+    assert!(removed["answer_image_url"].is_null());
+    let files: i64 = conn
+        .query_row("SELECT COUNT(*) FROM files", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(files, 0);
+}
+
 fn base64_decode(text: &str) -> Vec<u8> {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD

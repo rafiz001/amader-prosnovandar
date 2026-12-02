@@ -84,6 +84,8 @@ pub struct DocQuestion {
     pub math: String,
     pub image: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correct_option: Option<i64>,
@@ -421,12 +423,20 @@ fn build_doc_scoped(
             let question_tail = format!(" WHERE {} ORDER BY q.id", question_where.join(" AND "));
             for q in query_questions(conn, false, &question_tail, question_args)? {
                 let image = key_for(conn, &mut keys, &mut files, q.image_id, include_files)?;
+                let answer_image = key_for(
+                    conn,
+                    &mut keys,
+                    &mut files,
+                    q.answer_image_id,
+                    include_files,
+                )?;
                 let mut dq = DocQuestion {
                     type_name: q.type_name.clone(),
                     chapter: q.chapter_name.clone(),
                     text: q.text.clone(),
                     math: q.math.clone(),
                     image,
+                    answer_image,
                     options: None,
                     correct_option: None,
                     answer: q.answer.clone(),
@@ -897,6 +907,15 @@ pub fn import_document(conn: &Connection, doc: &Fields, mode: &str) -> Result<Im
                     "image",
                 )?;
 
+                let answer_image_id = file_for(
+                    &tx,
+                    &file_defs,
+                    &mut file_ids,
+                    &q.str("answer_image"),
+                    &format!("{q_path}.answer_image"),
+                    "answer-image",
+                )?;
+
                 let mut n = normalize_question(&q, &t, image_id.is_some())
                     .map_err(|e| wrap_path(&q_path, e))?;
                 n.chapter_id = chapter_id;
@@ -936,7 +955,7 @@ pub fn import_document(conn: &Connection, doc: &Fields, mode: &str) -> Result<Im
                     stats.questions_skipped_duplicate += 1;
                     continue;
                 }
-                insert_question(&tx, subject_id, &n, image_id)?;
+                insert_question(&tx, subject_id, &n, image_id, answer_image_id)?;
                 stats.questions_added += 1;
             }
         }

@@ -231,6 +231,7 @@ pub struct QuestionRow {
     pub text: String,
     pub math: String,
     pub image_id: Option<i64>,
+    pub answer_image_id: Option<i64>,
     pub opt: [Option<String>; 4],
     pub correct: Option<i64>,
     pub answer: String,
@@ -250,8 +251,8 @@ pub struct QuestionRow {
 
 const Q_SELECT: &str =
     "SELECT q.id, q.subject_id, q.type_id, t.name, t.kind, q.chapter_id, ch.name,
-    q.text, q.math, q.image_id, q.option_1, q.option_2, q.option_3, q.option_4, q.correct_option,
-    q.answer, q.description, q.marks, q.difficulty, q.lang, q.font_pt, q.align,
+    q.text, q.math, q.image_id, q.answer_image_id, q.option_1, q.option_2, q.option_3, q.option_4,
+    q.correct_option, q.answer, q.description, q.marks, q.difficulty, q.lang, q.font_pt, q.align,
     q.answer_align, q.description_align";
 const Q_FROM: &str = " FROM questions q JOIN question_types t ON t.id = q.type_id LEFT JOIN chapters ch ON ch.id = q.chapter_id";
 const Q_SCOPE_SELECT: &str = ", s.name, c.id, c.name";
@@ -278,7 +279,7 @@ pub fn query_questions(
     let rows = stmt.query_map(params_from_iter(args.iter()), |row| {
         let mut opt: [Option<String>; 4] = Default::default();
         for (i, slot) in opt.iter_mut().enumerate() {
-            *slot = row.get::<_, Option<String>>(10 + i)?;
+            *slot = row.get::<_, Option<String>>(11 + i)?;
         }
         Ok(QuestionRow {
             id: row.get(0)?,
@@ -291,21 +292,22 @@ pub fn query_questions(
             text: row.get(7)?,
             math: row.get(8)?,
             image_id: row.get(9)?,
+            answer_image_id: row.get(10)?,
             opt,
-            correct: row.get(14)?,
-            answer: row.get(15)?,
-            description: row.get(16)?,
-            marks: row.get(17)?,
-            difficulty: row.get(18)?,
-            lang: row.get(19)?,
-            font_pt: row.get(20)?,
-            align: row.get(21)?,
-            answer_align: row.get(22)?,
-            description_align: row.get(23)?,
+            correct: row.get(15)?,
+            answer: row.get(16)?,
+            description: row.get(17)?,
+            marks: row.get(18)?,
+            difficulty: row.get(19)?,
+            lang: row.get(20)?,
+            font_pt: row.get(21)?,
+            align: row.get(22)?,
+            answer_align: row.get(23)?,
+            description_align: row.get(24)?,
             joined: scope,
-            subject_name: if scope { row.get(24)? } else { String::new() },
-            class_id: if scope { row.get(25)? } else { 0 },
-            class_name: if scope { row.get(26)? } else { String::new() },
+            subject_name: if scope { row.get(25)? } else { String::new() },
+            class_id: if scope { row.get(26)? } else { 0 },
+            class_name: if scope { row.get(27)? } else { String::new() },
         })
     })?;
 
@@ -344,6 +346,7 @@ pub fn insert_question(
     subject_id: i64,
     n: &QInput,
     image_id: Option<i64>,
+    answer_image_id: Option<i64>,
 ) -> Result<i64> {
     let args = [
         SqlValue::Integer(subject_id),
@@ -354,6 +357,9 @@ pub fn insert_question(
         SqlValue::Text(n.text.clone()),
         SqlValue::Text(n.math.clone()),
         image_id.map(SqlValue::Integer).unwrap_or(SqlValue::Null),
+        answer_image_id
+            .map(SqlValue::Integer)
+            .unwrap_or(SqlValue::Null),
         opt_sql(n, 0),
         opt_sql(n, 1),
         opt_sql(n, 2),
@@ -371,10 +377,10 @@ pub fn insert_question(
     ];
     conn.execute(
         "INSERT INTO questions
-        (subject_id, chapter_id, type_id, text, math, image_id, option_1, option_2, option_3, option_4,
-         correct_option, answer, description, marks, difficulty, lang, font_pt, align, answer_align,
-         description_align)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (subject_id, chapter_id, type_id, text, math, image_id, answer_image_id, option_1, option_2,
+         option_3, option_4, correct_option, answer, description, marks, difficulty, lang, font_pt,
+         align, answer_align, description_align)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         params_from_iter(args.iter()),
     )?;
     Ok(conn.last_insert_rowid())
@@ -385,6 +391,7 @@ pub fn update_question(
     id: i64,
     n: &QInput,
     image_id: Option<i64>,
+    answer_image_id: Option<i64>,
 ) -> Result<()> {
     let args = [
         n.chapter_id
@@ -394,6 +401,9 @@ pub fn update_question(
         SqlValue::Text(n.text.clone()),
         SqlValue::Text(n.math.clone()),
         image_id.map(SqlValue::Integer).unwrap_or(SqlValue::Null),
+        answer_image_id
+            .map(SqlValue::Integer)
+            .unwrap_or(SqlValue::Null),
         opt_sql(n, 0),
         opt_sql(n, 1),
         opt_sql(n, 2),
@@ -411,7 +421,7 @@ pub fn update_question(
         SqlValue::Integer(id),
     ];
     conn.execute(
-        "UPDATE questions SET chapter_id=?, type_id=?, text=?, math=?, image_id=?,
+        "UPDATE questions SET chapter_id=?, type_id=?, text=?, math=?, image_id=?, answer_image_id=?,
         option_1=?, option_2=?, option_3=?, option_4=?, correct_option=?, answer=?, description=?,
         marks=?, difficulty=?, lang=?, font_pt=?, align=?, answer_align=?, description_align=?,
         updated_at=CURRENT_TIMESTAMP WHERE id=?",
@@ -462,6 +472,7 @@ pub fn serialize_question(conn: &Connection, q: &QuestionRow, answers: bool) -> 
         text: q.text.clone(),
         math: q.math.clone(),
         image_url: None,
+        answer_image_url: None,
         options: None,
         marks: q.marks,
         difficulty: q.difficulty.clone(),
@@ -479,6 +490,11 @@ pub fn serialize_question(conn: &Connection, q: &QuestionRow, answers: bool) -> 
     if let Some(id) = q.image_id {
         if let Some((mime, data)) = file_row(conn, id) {
             out.image_url = Some(data_url(&mime, &data));
+        }
+    }
+    if let Some(id) = q.answer_image_id {
+        if let Some((mime, data)) = file_row(conn, id) {
+            out.answer_image_url = Some(data_url(&mime, &data));
         }
     }
     if q.kind == "mcq" {
@@ -513,6 +529,7 @@ pub fn purge_orphan_files(conn: &Connection) -> Result<()> {
     conn.execute(
         "DELETE FROM files
         WHERE id NOT IN (SELECT image_id FROM questions WHERE image_id IS NOT NULL)
+          AND id NOT IN (SELECT answer_image_id FROM questions WHERE answer_image_id IS NOT NULL)
           AND id NOT IN (SELECT logo_file_id FROM institute WHERE logo_file_id IS NOT NULL)",
         [],
     )?;

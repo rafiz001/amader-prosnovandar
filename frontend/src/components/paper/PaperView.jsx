@@ -295,6 +295,7 @@ function QuestionBlock({
   showAnswers,
   onChange,
   onImage,
+  onAnswerImage,
   onRemove,
   narrow: forceNarrow,
 }) {
@@ -471,17 +472,17 @@ function QuestionBlock({
             </div>
 
             <div>
-              <span className={EDIT_LABEL}>চিত্র</span>
+              <span className={EDIT_LABEL}>প্রশ্নের চিত্র</span>
               {q.image_url ? (
                 <div className="flex flex-wrap items-start gap-2">
                   <img
                     src={q.image_url}
                     alt="প্রশ্নের চিত্র"
-                    className="max-h-28 rounded border border-slate-200 bg-white object-contain p-1"
+                    className="max-h-28 rounded object-contain"
                   />
                   <div className="flex flex-wrap gap-1">
                     <label className="cursor-pointer rounded-md border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
-                      চিত্র বদলান
+                      প্রশ্নের চিত্র বদলান
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/gif,image/webp"
@@ -498,13 +499,13 @@ function QuestionBlock({
                       onClick={() => onChange({ image_url: null })}
                       className="rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
                     >
-                      চিত্র সরান
+                      প্রশ্নের চিত্র সরান
                     </button>
                   </div>
                 </div>
               ) : (
                 <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-indigo-200 bg-white px-3 py-2 text-xs text-indigo-600 hover:bg-indigo-50">
-                  চিত্র যোগ করুন
+                  প্রশ্নের চিত্র যোগ করুন
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/gif,image/webp"
@@ -586,6 +587,55 @@ function QuestionBlock({
               </EditField>
             )}
 
+            <div>
+              <span className={EDIT_LABEL}>উত্তরের চিত্র</span>
+              {q.answer_image_url ? (
+                <div className="flex flex-wrap items-start gap-2">
+                  <img
+                    src={q.answer_image_url}
+                    alt="উত্তরের চিত্র"
+                    className="max-h-28 rounded object-contain"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    <label className="cursor-pointer rounded-md border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+                      উত্তরের চিত্র বদলান
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (file) onAnswerImage(file);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => onChange({ answer_image_url: null })}
+                      className="rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                      উত্তরের চিত্র সরান
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-indigo-200 bg-white px-3 py-2 text-xs text-indigo-600 hover:bg-indigo-50">
+                  উত্তরের চিত্র যোগ করুন
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) onAnswerImage(file);
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+
             <EditField label="ব্যাখ্যা / সমাধান">
               <textarea
                 rows={2}
@@ -624,7 +674,7 @@ function QuestionBlock({
               <img
                 src={q.image_url}
                 alt="প্রশ্নের চিত্র"
-                className="mt-2 max-h-52 rounded border border-slate-200 object-contain"
+                className="mt-2 max-h-52 rounded object-contain"
               />
             )}
 
@@ -668,6 +718,15 @@ function QuestionBlock({
                 >
                   {String(q.answer)}
                 </Markdown>
+              </div>
+            )}
+            {showAnswers && q.answer_image_url && (
+              <div className="mt-1" style={{ textAlign: answerTextAlign }}>
+                <img
+                  src={q.answer_image_url}
+                  alt="উত্তরের চিত্র"
+                  className="max-h-44 rounded object-contain"
+                />
               </div>
             )}
             {showAnswers && q.description && (
@@ -828,7 +887,18 @@ function PaperContent({
       if (!question || question.id == null) continue;
       const payload = {};
       for (const key of fields) {
-        if (['image_url', 'number', 'id', 'kind', 'type', 'dir'].includes(key)) continue;
+        if (
+          [
+            'image_url',
+            'answer_image_url',
+            'number',
+            'id',
+            'kind',
+            'type',
+            'dir',
+          ].includes(key)
+        )
+          continue;
         if (key === 'text' || key === 'math') payload[key] = question[key] || '';
         else if (key === 'description') payload[key] = question.description ?? '';
         else if (key === 'answer') {
@@ -850,6 +920,21 @@ function PaperContent({
           };
         } else if (question.image_url == null) {
           payload.remove_image = true;
+        }
+      }
+      if (fields.has('answer_image_url')) {
+        if (
+          question.answer_image_url &&
+          question.answer_image_url.startsWith('data:')
+        ) {
+          payload.answer_image = {
+            data_base64: question.answer_image_url.slice(
+              question.answer_image_url.indexOf(',') + 1
+            ),
+            filename: '',
+          };
+        } else if (question.answer_image_url == null) {
+          payload.remove_answer_image = true;
         }
       }
       if (Object.keys(payload).length === 0) continue;
@@ -961,6 +1046,19 @@ function PaperContent({
     try {
       const image_url = await readAsDataUrl(file);
       patchQuestion(index, { image_url });
+    } catch {
+      toast.error('ছবি পড়া যায়নি');
+    }
+  };
+
+  const patchAnswerImage = async (index, file) => {
+    if (file.size > MAX_IMAGE) {
+      toast.error('ছবিটি ৫ মেগাবাইট বা তার কম হতে হবে');
+      return;
+    }
+    try {
+      const answer_image_url = await readAsDataUrl(file);
+      patchQuestion(index, { answer_image_url });
     } catch {
       toast.error('ছবি পড়া যায়নি');
     }
@@ -1152,6 +1250,7 @@ function PaperContent({
     showAnswers: answersVisible,
     onChange: (changes) => patchQuestion(index, changes),
     onImage: (file) => patchImage(index, file),
+    onAnswerImage: (file) => patchAnswerImage(index, file),
     onRemove: () => removeQuestion(index),
   });
   const copyQuestionProps = (q, index) => ({

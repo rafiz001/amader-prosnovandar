@@ -144,6 +144,7 @@ fn create_question(conn: &Connection, p: &Fields) -> Result<Value> {
     let mut f = p.clone();
     alias_description(&mut f);
     let up = image_item(f.get("image"))?;
+    let answer_up = image_item(f.get("answer_image"))?;
     let t = resolve_type(conn, subject_id, &f)?;
     let chapter_id = resolve_chapter(conn, subject_id, &f)?;
     let mut n = normalize_question(&f, &t, up.is_some())?;
@@ -154,7 +155,11 @@ fn create_question(conn: &Connection, p: &Fields) -> Result<Value> {
     if let Some((data, mime)) = &up {
         image_id = Some(save_file(&tx, data, mime, "image")?);
     }
-    let id = insert_question(&tx, subject_id, &n, image_id)?;
+    let mut answer_image_id = None;
+    if let Some((data, mime)) = &answer_up {
+        answer_image_id = Some(save_file(&tx, data, mime, "answer-image")?);
+    }
+    let id = insert_question(&tx, subject_id, &n, image_id, answer_image_id)?;
     let q = find_question(&tx, id)?;
     tx.commit()?;
     to_json(&serialize_question(conn, &q, true))
@@ -167,6 +172,7 @@ fn update_question_op(conn: &Connection, p: &Fields) -> Result<Value> {
     let mut f = p.clone();
     alias_description(&mut f);
     let up = image_item(f.get("image"))?;
+    let answer_up = image_item(f.get("answer_image"))?;
 
     if let Some(v) = f.get("subject_id") {
         let sid = id_from(v, "subject_id")?;
@@ -227,6 +233,10 @@ fn update_question_op(conn: &Connection, p: &Fields) -> Result<Value> {
     if up.is_none() && f.flag("remove_image") {
         image_id = None;
     }
+    let mut answer_image_id = cur.answer_image_id;
+    if answer_up.is_none() && f.flag("remove_answer_image") {
+        answer_image_id = None;
+    }
     let mut n = normalize_question(&merged, &t, image_id.is_some() || up.is_some())?;
     n.chapter_id = chapter_id;
 
@@ -234,7 +244,10 @@ fn update_question_op(conn: &Connection, p: &Fields) -> Result<Value> {
     if let Some((data, mime)) = &up {
         image_id = Some(save_file(&tx, data, mime, "image")?);
     }
-    update_question(&tx, id, &n, image_id)?;
+    if let Some((data, mime)) = &answer_up {
+        answer_image_id = Some(save_file(&tx, data, mime, "answer-image")?);
+    }
+    update_question(&tx, id, &n, image_id, answer_image_id)?;
     purge_orphan_files(&tx)?;
     let q = find_question(&tx, id)?;
     tx.commit()?;

@@ -409,9 +409,13 @@ fn enrich_paper(conn: &Connection, value: &mut Value) {
         };
         let needs_answer = q.get("answer").map(|v| v.is_null()).unwrap_or(true);
         let needs_description = q.get("description").map(|v| v.is_null()).unwrap_or(true);
+        let needs_answer_image = q
+            .get("answer_image_url")
+            .map(|v| v.is_null())
+            .unwrap_or(true);
         let needs_correct = q.get("kind").and_then(Value::as_str) == Some("mcq")
             && q.get("correct_option").map(|v| v.is_null()).unwrap_or(true);
-        if !(needs_answer || needs_description || needs_correct) {
+        if !(needs_answer || needs_description || needs_answer_image || needs_correct) {
             continue;
         }
         let Ok(row) = find_question(conn, id) else {
@@ -422,6 +426,16 @@ fn enrich_paper(conn: &Connection, value: &mut Value) {
         }
         if needs_description {
             q.insert("description".to_string(), Value::String(row.description));
+        }
+        if needs_answer_image {
+            if let Some(image_id) = row.answer_image_id {
+                if let Some((mime, data)) = file_row(conn, image_id) {
+                    q.insert(
+                        "answer_image_url".to_string(),
+                        Value::String(data_url(&mime, &data)),
+                    );
+                }
+            }
         }
         if needs_correct {
             if let Some(correct) = row.correct {

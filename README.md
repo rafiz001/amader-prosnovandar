@@ -110,14 +110,15 @@ Tauri mobile:
 - **Institute** — name, location, logo (PNG/JPEG/GIF/WebP, max 5 MB).
 - **Classes** — list/create/edit/delete classes; open a class to manage its subjects.
 - **Class** — subjects, each with question/chapter/type counts.
-- **Subject** — tabs for **Questions** (filter, search, paginate, create/edit with an image,
-  Markdown + KaTeX), **Chapters**, and **Question types** (name + kind; types in use are locked).
+- **Subject** — tabs for **Questions** (filter, search, paginate, create/edit with a question image
+  and an answer image, Markdown + KaTeX), **Chapters**, and **Question types** (name + kind; types
+  in use are locked).
 - **Generate** — pick questions manually, shuffle questions/options, include answers, and save.
   Saving is enabled by default, so every generated paper is stored immediately.
 - **Papers** — saved papers with an editable, printable paper view and answer key. Click
   **সম্পাদনা** on the preview to edit the institute name, class, subject, introduction, time, full
-  marks, question text/math, options, correct option, answers, descriptions, marks and figures in
-  place. Changes are saved automatically. The right panel controls page size, columns, which
+  marks, question text/math, options, correct option, answers, answer images, descriptions, marks
+  and figures in place. Changes are saved automatically. The right panel controls page size, columns, which
   header lines are shown, and the centered logo watermark (size, opacity, color or
   grayscale). The same panel can save the whole arrangement as a named preset for later reuse;
   presets live in the database and are included in full backups. **উত্তর দেখান** shows or hides
@@ -157,17 +158,17 @@ Saved papers can be updated with `papers.update` (`{ id, paper }`); this is what
 preview uses. A stored paper always keeps answers and descriptions so it can be edited later —
 `include_answers` only controls whether they are shown and printed.
 
-Uploads (question figures, the institute logo) are sent as base64 inside the payload. Images are
-sniffed from their bytes, not the declared type. Image URLs in responses are `data:` URLs, so no
-file-serving endpoint is needed.
+Uploads (question figures, answer figures, the institute logo) are sent as base64 inside the
+payload. Images are sniffed from their bytes, not the declared type. Image URLs in responses are
+`data:` URLs, so no file-serving endpoint is needed.
 
 ### Import / export
 
 `API.transfer.exportFile({ format: 'json' | 'yml' | 'sqlite', include_files })` returns
 `{ filename, mime, data_base64 }`; `API.transfer.importFile({ data_base64, filename, format,
 mode: 'merge' | 'replace' })` imports JSON, YAML or SQLite. The JSON/YAML document is the same
-id-independent version-2 format as before (chapters, question types, answers, descriptions,
-base64 images); version-1 documents are still accepted. Imports are atomic.
+id-independent version-2 format as before (chapters, question types, answers, answer images,
+descriptions, base64 images); version-1 documents are still accepted. Imports are atomic.
 
 ### Backup / restore
 
