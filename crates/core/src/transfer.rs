@@ -73,6 +73,8 @@ pub struct DocChapter {
 pub struct DocType {
     pub name: String,
     pub kind: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -406,6 +408,7 @@ fn build_doc_scoped(
                 ds.question_types.push(DocType {
                     name: t.name,
                     kind: t.kind,
+                    description: t.description,
                 });
             }
             let mut question_where = vec!["q.subject_id = ?".to_string()];
@@ -850,9 +853,16 @@ pub fn import_document(conn: &Connection, doc: &Fields, mode: &str) -> Result<Im
                     ));
                 }
                 match ensure_type(&tx, subject_id, &name, &kind) {
-                    Ok((_, created)) => {
+                    Ok((entry, created)) => {
                         if created {
                             stats.question_types_created += 1;
+                        }
+                        let description = t.str("description");
+                        if !description.is_empty() {
+                            tx.execute(
+                                "UPDATE question_types SET description=? WHERE id=?",
+                                rusqlite::params![description, entry.id],
+                            )?;
                         }
                     }
                     Err(e) => {

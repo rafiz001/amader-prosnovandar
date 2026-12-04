@@ -111,21 +111,29 @@ Tauri mobile:
 - **Classes** — list/create/edit/delete classes; open a class to manage its subjects.
 - **Class** — subjects, each with question/chapter/type counts.
 - **Subject** — tabs for **Questions** (filter, search, paginate, create/edit with a question image
-  and an answer image, Markdown + KaTeX), **Chapters**, and **Question types** (name + kind; types
-  in use are locked).
+  and an answer image, Markdown + KaTeX), **Chapters**, and **Question types** (name, kind and an
+  optional section description such as “যেকোন ৩টি প্রশ্নের উত্তর করো।”; types in use are locked).
 - **Generate** — pick questions manually, shuffle questions/options, include answers, and save.
   Saving is enabled by default, so every generated paper is stored immediately.
 - **Papers** — saved papers with an editable, printable paper view and answer key. Click
   **সম্পাদনা** on the preview to edit the institute name, class, subject, introduction, time, full
   marks, question text/math, options, correct option, answers, answer images, descriptions, marks
-  and figures in place. Changes are saved automatically. The right panel controls page size, columns, which
-  header lines are shown, and the centered logo watermark (size, opacity, color or
-  grayscale). The same panel can save the whole arrangement as a named preset for later reuse;
+  and figures in place, including each category's section description. Changes are saved
+  automatically. The right panel controls page size, columns, which header lines are shown,
+  per-question mark badges, page numbers, category grouping (each group shows its question-type name
+  and description), the order of the categories via drag-and-drop/arrow buttons, whether numbering
+  restarts at ১ for each category, and the centered logo watermark (size, opacity, color or
+  grayscale). The same panel can save the whole
+  arrangement as a named preset for later reuse;
   presets live in the database and are included in full backups. **উত্তর দেখান** shows or hides
   the answers, descriptions and answer key without deleting them from the stored paper.
 - **Backup** — take a full SQLite backup (every class, question, image, saved paper and layout
   preset) or a class-wise JSON backup, then restore either file. A full backup replaces the
-  database; a class backup is merged by class name.
+  database; a class backup is merged by class name. The **AI / JSON** section can also paste
+  AI-generated questions into a selected class and subject, optionally forcing one category
+  (question type) and chapter for the whole batch. Selecting a category exposes its section
+  instruction for editing; the instruction is included in the copyable AI prompt and saved on the
+  existing question type.
 
 Question text, answers and solutions are Markdown (GFM). Inline `$...$` / `$$...$$` math and the
 display-math field are rendered with KaTeX. Arabic-script languages render right-to-left.

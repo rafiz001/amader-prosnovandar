@@ -40,6 +40,7 @@ pub struct QType {
     pub subject_id: i64,
     pub name: String,
     pub kind: String,
+    pub description: String,
     pub created_at: String,
     pub updated_at: Option<String>,
     pub question_count: i64,
@@ -70,6 +71,8 @@ pub struct QuestionOut {
     pub type_id: i64,
     #[serde(rename = "type")]
     pub type_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_description: Option<String>,
     pub kind: String,
     pub chapter_id: Option<i64>,
     pub chapter_name: Option<String>,

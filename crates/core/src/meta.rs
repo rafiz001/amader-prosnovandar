@@ -22,7 +22,8 @@ pub fn default_type_name(kind: &str) -> &'static str {
 
 // ======================= question types (per subject) =======================
 
-const TYPE_SELECT: &str = "SELECT t.id, t.subject_id, t.name, t.kind, t.created_at, t.updated_at,
+const TYPE_SELECT: &str =
+    "SELECT t.id, t.subject_id, t.name, t.kind, t.description, t.created_at, t.updated_at,
     (SELECT COUNT(*) FROM questions q WHERE q.type_id = t.id) FROM question_types t";
 
 pub fn query_types(conn: &Connection, where_sql: &str, args: Vec<SqlValue>) -> Result<Vec<QType>> {
@@ -33,9 +34,10 @@ pub fn query_types(conn: &Connection, where_sql: &str, args: Vec<SqlValue>) -> R
             subject_id: row.get(1)?,
             name: row.get(2)?,
             kind: row.get(3)?,
-            created_at: row.get(4)?,
-            updated_at: row.get(5)?,
-            question_count: row.get(6)?,
+            description: row.get(4)?,
+            created_at: row.get(5)?,
+            updated_at: row.get(6)?,
+            question_count: row.get(7)?,
         })
     })?;
     let mut out = Vec::new();

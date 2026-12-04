@@ -3,6 +3,8 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkBreaks from 'remark-breaks';
 import rehypeKatex from 'rehype-katex';
+import rehypeRaw from 'rehype-raw';
+import katex from 'katex';
 import { cn } from '../../lib/utils.js';
 
 const FONT_SIZE_RE =
@@ -61,7 +63,7 @@ function remarkFontSize() {
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks, remarkMath, remarkFontSize];
-const REHYPE_PLUGINS = [[rehypeKatex, { throwOnError: false, strict: false, trust: false }]];
+const REHYPE_PLUGINS = [rehypeRaw, [rehypeKatex, { throwOnError: false, strict: false, trust: false }]];
 
 const baseComponents = {
   a: ({ node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
@@ -79,11 +81,59 @@ const inlineComponents = {
   h6: ({ children }) => <strong>{children}</strong>,
 };
 
+function renderMathInHtml(html) {
+  let out = String(html ?? '');
+  const inlineRe = new RegExp('<span\\b[^>]*data-type=["\']inline-math["\'][^>]*data-latex=["\']([^"\']*)["\'][^>]*>[\\s\\S]*?<\\/span>', 'gi');
+  out = out.replace(inlineRe, (_, latex) => {
+    let rendered = latex;
+    try {
+      rendered = katex.renderToString(latex, {
+        displayMode: false,
+        throwOnError: false,
+        strict: false,
+        trust: false,
+      });
+    } catch {
+      rendered = latex;
+    }
+    return `<span class="tiptap-mathematics-render" data-type="inline-math" data-latex="${latex}">${rendered}</span>`;
+  });
+  const blockRe = new RegExp('<div\\b[^>]*data-type=["\']block-math["\'][^>]*data-latex=["\']([^"\']*)["\'][^>]*>[\\s\\S]*?<\\/div>', 'gi');
+  out = out.replace(blockRe, (_, latex) => {
+    let rendered = latex;
+    try {
+      rendered = katex.renderToString(latex, {
+        displayMode: true,
+        throwOnError: false,
+        strict: false,
+        trust: false,
+      });
+    } catch {
+      rendered = latex;
+    }
+    return `<div class="tiptap-mathematics-render" data-type="block-math" data-latex="${latex}">${rendered}</div>`;
+  });
+  return out;
+}
+
 export function Markdown({ children, className, inline = false, dir, style }) {
   const value = String(children ?? '');
   if (!value.trim()) return null;
 
+  const isHtml = /<[a-z][\s\S]*>/i.test(value);
   const Wrapper = inline ? 'span' : 'div';
+
+  if (isHtml) {
+    const processed = renderMathInHtml(value);
+    return (
+      <Wrapper
+        dir={dir}
+        style={style}
+        className={cn('md-content', inline && 'md-content--inline', className)}
+        dangerouslySetInnerHTML={{ __html: processed }}
+      />
+    );
+  }
 
   return (
     <Wrapper

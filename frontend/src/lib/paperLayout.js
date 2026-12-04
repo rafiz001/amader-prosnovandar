@@ -100,10 +100,14 @@ const PAPER_TEXTS = {
     fullMarks: 'পূর্ণমান',
     answerKey: 'উত্তরমালা',
     answer: 'উত্তর',
+    marks: 'নম্বর',
     hour: 'ঘণ্টা',
     hours: 'ঘণ্টা',
     minute: 'মিনিট',
     minutes: 'মিনিট',
+    mcqHint: 'সঠিক উত্তরটি নির্বাচন করো।',
+    trueFalseHint: 'সত্য হলে সত্য, মিথ্যা হলে মিথ্যা লেখো।',
+    textHint: 'সংক্ষেপে উত্তর লেখো।',
   },
   en: {
     class: 'Class',
@@ -112,10 +116,14 @@ const PAPER_TEXTS = {
     fullMarks: 'Full Marks',
     answerKey: 'Answer Key',
     answer: 'Answer',
+    marks: 'Marks',
     hour: 'hour',
     hours: 'hours',
     minute: 'minute',
     minutes: 'minutes',
+    mcqHint: 'Choose the correct answer.',
+    trueFalseHint: 'Write true or false.',
+    textHint: 'Answer briefly.',
   },
   ar: {
     class: 'الصف',
@@ -124,15 +132,93 @@ const PAPER_TEXTS = {
     fullMarks: 'الدرجة الكاملة',
     answerKey: 'مفتاح الإجابة',
     answer: 'الإجابة',
+    marks: 'الدرجة',
     hour: 'ساعة',
     hours: 'ساعة',
     minute: 'دقيقة',
     minutes: 'دقيقة',
+    mcqHint: 'اختر الإجابة الصحيحة.',
+    trueFalseHint: 'اكتب صحيحًا أو خاطئًا.',
+    textHint: 'أجب بإيجاز.',
   },
 };
 
 export function paperTexts(lang) {
   return PAPER_TEXTS[lang] || PAPER_TEXTS.bn;
+}
+
+/// Default short instruction for a question category when the type has no
+/// description of its own.
+export function categoryHint(kind, texts = PAPER_TEXTS.bn) {
+  if (kind === 'mcq') return texts.mcqHint;
+  if (kind === 'true_false') return texts.trueFalseHint;
+  return texts.textHint;
+}
+
+export const CATEGORY_KIND_ORDER = { mcq: 0, true_false: 1, text: 2 };
+
+const CATEGORY_KIND_LABEL = {
+  mcq: 'বহুনির্বাচনি',
+  true_false: 'সত্য/মিথ্যা',
+  text: 'লিখিত',
+};
+
+/// Stable identity for a paper section. Questions of the same type share a key.
+export function categoryKey(q) {
+  return `${q.kind || 'text'}|${q.type_id ?? q.type ?? ''}`;
+}
+
+/// Default ordering: multiple-choice, true/false, then written types, and
+/// finally by type id/name.
+export function compareCategories(a, b) {
+  const ka = CATEGORY_KIND_ORDER[a.kind] ?? 9;
+  const kb = CATEGORY_KIND_ORDER[b.kind] ?? 9;
+  if (ka !== kb) return ka - kb;
+  const ta = Number(a.typeId) || 0;
+  const tb = Number(b.typeId) || 0;
+  if (ta !== tb) return ta - tb;
+  return String(a.type || a.label || '').localeCompare(
+    String(b.type || b.label || '')
+  );
+}
+
+/// Unique categories in a list of paper questions, with display metadata.
+export function paperCategories(questions) {
+  const seen = new Map();
+  (questions || []).forEach((q) => {
+    const key = categoryKey(q);
+    if (seen.has(key)) return;
+    seen.set(key, {
+      key,
+      kind: q.kind || 'text',
+      typeId: Number(q.type_id) || 0,
+      type: q.type || '',
+      label:
+        String(q.type || '').trim() ||
+        CATEGORY_KIND_LABEL[q.kind || 'text'] ||
+        'বিভাগ',
+      description: q.type_description || '',
+    });
+  });
+  return [...seen.values()];
+}
+
+/// Applies the user's saved key order, falling back to the default order for
+/// categories that are not in the saved list.
+export function orderCategories(categories, order = []) {
+  const rank = new Map(
+    (Array.isArray(order) ? order : []).map((key, index) => [key, index])
+  );
+  return [...categories].sort((a, b) => {
+    const ra = rank.has(a.key) ? rank.get(a.key) : Number.POSITIVE_INFINITY;
+    const rb = rank.has(b.key) ? rank.get(b.key) : Number.POSITIVE_INFINITY;
+    if (ra !== rb) return ra - rb;
+    return compareCategories(a, b);
+  });
+}
+
+export function paperCategoryList(questions, order = []) {
+  return orderCategories(paperCategories(questions), order);
 }
 
 export const QUESTION_ALIGN_OPTIONS = ALIGN_OPTIONS.filter(
@@ -153,6 +239,11 @@ export const DEFAULT_LAYOUT = {
   numberFormat: 'bangla',
   questionMarkerStyle: 'circle',
   markerStyle: 'bengali-dot',
+  showQuestionMarks: false,
+  showPageNumbers: true,
+  sortByCategory: true,
+  restartNumberingPerCategory: true,
+  categoryOrder: [],
   headings: {
     institute: true,
     class: true,

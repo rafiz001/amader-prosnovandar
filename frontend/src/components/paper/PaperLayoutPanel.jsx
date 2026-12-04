@@ -6,6 +6,7 @@ import {
   HEADING_OPTIONS,
   MARKER_STYLES,
   NUMBER_FORMATS,
+  orderCategories,
   ORIENTATIONS,
   PAGE_SIZES,
   PAPER_LANGS,
@@ -95,7 +96,86 @@ function Segmented({ value, options, onChange }) {
   );
 }
 
-export function PaperLayoutPanel({ layout, onChange, hasLogo = true }) {
+function CategoryOrderList({ categories, order, onChange }) {
+  const [dragIndex, setDragIndex] = useState(null);
+  const items = orderCategories(categories, order);
+  if (items.length < 2) return null;
+
+  const commit = (next) => onChange(next.map((item) => item.key));
+  const move = (from, to) => {
+    if (from === to || to < 0 || to >= items.length) return;
+    const next = [...items];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    commit(next);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      {items.map((item, index) => (
+        <div
+          key={item.key}
+          draggable
+          onDragStart={(e) => {
+            setDragIndex(index);
+            e.dataTransfer.effectAllowed = 'move';
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (dragIndex != null) move(dragIndex, index);
+            setDragIndex(null);
+          }}
+          onDragEnd={() => setDragIndex(null)}
+          className={cn(
+            'flex items-center gap-1.5 rounded-md border bg-white px-1.5 py-1 transition',
+            dragIndex === index
+              ? 'border-indigo-300 opacity-60'
+              : 'border-slate-200'
+          )}
+        >
+          <span
+            className="cursor-grab touch-none text-slate-400"
+            aria-hidden="true"
+          >
+            <Icon name="menu" className="h-3.5 w-3.5" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">
+            {bnNum(index + 1)}. {item.label}
+          </span>
+          <button
+            type="button"
+            onClick={() => move(index, index - 1)}
+            disabled={index === 0}
+            aria-label="উপরে সরান"
+            className="grid h-6 w-6 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+          >
+            <Icon name="arrowUp" className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => move(index, index + 1)}
+            disabled={index === items.length - 1}
+            aria-label="নিচে সরান"
+            className="grid h-6 w-6 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+          >
+            <Icon name="arrowDown" className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function PaperLayoutPanel({
+  layout,
+  onChange,
+  hasLogo = true,
+  categories = [],
+}) {
   const l = {
     ...DEFAULT_LAYOUT,
     ...layout,
@@ -491,8 +571,59 @@ export function PaperLayoutPanel({ layout, onChange, hasLogo = true }) {
                 }
               />
             ))}
+            <Toggle
+              label="প্রতিটি প্রশ্নের নম্বর"
+              hint="ডান পাশে নম্বর; ডান সারিবদ্ধ হলে বাম পাশে, কেন্দ্রে হলে প্রশ্নের পরে"
+              checked={!!l.showQuestionMarks}
+              onChange={(showQuestionMarks) => onChange({ showQuestionMarks })}
+            />
+            <Toggle
+              label="পৃষ্ঠা নম্বর"
+              hint="প্রতিটি পৃষ্ঠার নিচে “পৃষ্ঠা / মোট” দেখাবে"
+              checked={l.showPageNumbers !== false}
+              onChange={(showPageNumbers) => onChange({ showPageNumbers })}
+            />
+            <Toggle
+              label="ধরন অনুযায়ী সাজান"
+              hint="একই ধরনের প্রশ্ন একসাথে; প্রতিটি বিভাগে নাম ও ছোট নির্দেশনা"
+              checked={l.sortByCategory !== false}
+              onChange={(sortByCategory) => onChange({ sortByCategory })}
+            />
+            <Toggle
+              label="প্রতিটি বিভাগে নম্বর ১ থেকে শুরু"
+              hint="বন্ধ থাকলে পুরো প্রশ্নপত্রে ধারাবাহিক নম্বর চলবে"
+              checked={l.restartNumberingPerCategory !== false}
+              onChange={(restartNumberingPerCategory) =>
+                onChange({ restartNumberingPerCategory })
+              }
+            />
           </div>
         </div>
+
+        {l.sortByCategory !== false && categories.length > 1 && (
+          <div className="rounded-lg border border-slate-200 p-2">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-600">বিভাগের ক্রম</p>
+              {Array.isArray(l.categoryOrder) && l.categoryOrder.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ categoryOrder: [] })}
+                  className="text-[11px] text-indigo-600 hover:underline"
+                >
+                  মূল ক্রম
+                </button>
+              )}
+            </div>
+            <p className="mb-1.5 text-[11px] text-slate-500">
+              টেনে বা তীর চিহ্নে উপরে-নিচে সাজান
+            </p>
+            <CategoryOrderList
+              categories={categories}
+              order={l.categoryOrder}
+              onChange={(categoryOrder) => onChange({ categoryOrder })}
+            />
+          </div>
+        )}
 
         <div>
           <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">

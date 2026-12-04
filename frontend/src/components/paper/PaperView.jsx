@@ -5,6 +5,9 @@ import {
   DEFAULT_LAYOUT,
   PAGE_SIZES,
   QUESTION_ALIGN_OPTIONS,
+  categoryHint,
+  categoryKey,
+  compareCategories,
   formatNumber,
   optionMarker,
   pageDimensions,
@@ -16,6 +19,7 @@ import {
 } from '../../lib/paperLayout.js';
 import { bnNum, cn, dirOf } from '../../lib/utils.js';
 import { Markdown } from '../markdown/Markdown.jsx';
+import { MarkdownEditor } from '../markdown/MarkdownEditor.jsx';
 import { MathTex } from '../markdown/MathTex.jsx';
 import { Badge, Button } from '../ui/index.js';
 import { Icon } from '../Icon.jsx';
@@ -97,6 +101,92 @@ function withTotals(paper) {
   };
 }
 
+/**
+ * Groups the paper's questions by question type. Categories follow the user's
+ * saved order, falling back to multiple-choice, true/false, then written types.
+ * Inside a category the original order is kept. Question numbers follow the
+ * grouped order and may restart at 1 for each category.
+ */
+function groupQuestionsByCategory(
+  questions,
+  restartNumberingPerCategory = true,
+  categoryOrder = []
+) {
+  const groups = new Map();
+  questions.forEach((q, sourceIndex) => {
+    const key = categoryKey(q);
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        kind: q.kind || 'text',
+        typeId: Number(q.type_id) || 0,
+        type: q.type || '',
+        items: [],
+      });
+    }
+    groups.get(key).items.push({ q, sourceIndex });
+  });
+
+  const rank = new Map(
+    (Array.isArray(categoryOrder) ? categoryOrder : []).map((key, index) => [
+      key,
+      index,
+    ])
+  );
+  const ordered = [...groups.values()].sort((a, b) => {
+    const ra = rank.has(a.key) ? rank.get(a.key) : Number.POSITIVE_INFINITY;
+    const rb = rank.has(b.key) ? rank.get(b.key) : Number.POSITIVE_INFINITY;
+    if (ra !== rb) return ra - rb;
+    return compareCategories(a, b);
+  });
+
+  const out = [];
+  let number = 1;
+  ordered.forEach((group) => {
+    let groupNumber = 1;
+    group.items.forEach((entry, index) => {
+      out.push({
+        q: {
+          ...entry.q,
+          number: restartNumberingPerCategory ? groupNumber : number,
+        },
+        sourceIndex: entry.sourceIndex,
+        groupStart: index === 0,
+      });
+      number += 1;
+      groupNumber += 1;
+    });
+  });
+  return out;
+}
+
+function plainQuestionItems(questions) {
+  return questions.map((q, sourceIndex) => ({
+    q: { ...q, number: q.number ?? sourceIndex + 1 },
+    sourceIndex,
+    groupStart: false,
+  }));
+}
+
+function buildAnswerKey(items) {
+  const out = [];
+  let groupIndex = 0;
+  items.forEach((item) => {
+    const { q } = item;
+    if (item.groupStart) groupIndex += 1;
+    if (q.kind !== 'mcq' && q.kind !== 'true_false') return;
+    out.push({
+      number: q.number,
+      type: q.type,
+      kind: q.kind,
+      groupIndex,
+      ...(q.correct_option != null ? { correct_option: q.correct_option } : {}),
+      answer: q.answer == null ? '' : String(q.answer),
+    });
+  });
+  return out;
+}
+
 function durationLabel(minutes, fmt, texts) {
   const total = Number(minutes);
   if (!Number.isFinite(total) || total <= 0) return '';
@@ -158,6 +248,45 @@ function QuestionMarker({ marker }) {
     );
   }
   return <span className="shrink-0 text-[13px] font-semibold text-slate-600">{marker.label}</span>;
+}
+
+function CategoryHeader({ q, layout, texts, editing = false, onDescription }) {
+  const { questionPt } = paperFontSizes(layout);
+  const title = textOr(q.type);
+  const hint = textOr(q.type_description) || categoryHint(q.kind, texts);
+  if (!title && !hint && !editing) return null;
+  return (
+    <div className="mb-2 border-b border-slate-300 pb-1.5 pt-0.5">
+      {title && (
+        <h4
+          className="font-bold leading-snug text-slate-900"
+          style={{ fontSize: `${Math.round((questionPt + 0.5) * 10) / 10}pt` }}
+        >
+          {title}
+        </h4>
+      )}
+      {editing ? (
+        <div className="mt-1">
+          <span className={EDIT_LABEL}>বিভাগের নির্দেশনা</span>
+          <input
+            className={EDIT_INPUT}
+            value={q.type_description ?? ''}
+            onChange={(e) => onDescription?.(e.target.value)}
+            placeholder={categoryHint(q.kind, texts)}
+          />
+        </div>
+      ) : (
+        hint && (
+          <p
+            className="mt-0.5 leading-snug text-slate-500"
+            style={{ fontSize: `${Math.round(questionPt * 0.86 * 10) / 10}pt` }}
+          >
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  );
 }
 
 function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta }) {
@@ -312,9 +441,15 @@ function QuestionBlock({
   const questionTextAlign = questionAlign || undefined;
   const answerTextAlign = answerAlign || undefined;
   const solutionTextAlign = solutionAlign || undefined;
-  const stretch = editing || !questionAlign || questionAlign === 'justify';
-  const reverseMarker = questionAlign === 'right' && !editing;
   const texts = paperTexts(layout.paperLang);
+  const showMarks = !!layout.showQuestionMarks;
+  const marksLabel = formatNumber(Number(q.marks) || 0, layout.numberFormat);
+  const stretch =
+    editing ||
+    !questionAlign ||
+    questionAlign === 'justify' ||
+    (showMarks && questionAlign !== 'center');
+  const reverseMarker = questionAlign === 'right' && !editing;
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   return (
@@ -433,13 +568,12 @@ function QuestionBlock({
             </div>
 
             <EditField label="প্রশ্নের লেখা · মার্কডাউন">
-              <textarea
+              <MarkdownEditor
                 rows={3}
-                dir={dir}
-                style={{ textAlign: questionTextAlign }}
-                className={EDIT_INPUT}
                 value={q.text || ''}
-                onChange={(e) => onChange({ text: e.target.value })}
+                onChange={(v) => onChange({ text: v })}
+                dir={dir}
+                align={questionTextAlign}
                 placeholder="প্রশ্নের লেখা"
               />
             </EditField>
@@ -575,13 +709,12 @@ function QuestionBlock({
 
             {q.kind !== 'mcq' && q.kind !== 'true_false' && (
               <EditField label="আদর্শ উত্তর">
-                <textarea
+                <MarkdownEditor
                   rows={2}
-                  dir={dir}
-                  style={{ textAlign: answerTextAlign }}
-                  className={EDIT_INPUT}
                   value={q.answer ?? ''}
-                  onChange={(e) => onChange({ answer: e.target.value })}
+                  onChange={(v) => onChange({ answer: v })}
+                  dir={dir}
+                  align={answerTextAlign}
                   placeholder="ঐচ্ছিক"
                 />
               </EditField>
@@ -637,13 +770,12 @@ function QuestionBlock({
             </div>
 
             <EditField label="ব্যাখ্যা / সমাধান">
-              <textarea
+              <MarkdownEditor
                 rows={2}
-                dir={dir}
-                style={{ textAlign: solutionTextAlign }}
-                className={EDIT_INPUT}
                 value={q.description ?? ''}
-                onChange={(e) => onChange({ description: e.target.value })}
+                onChange={(v) => onChange({ description: v })}
+                dir={dir}
+                align={solutionTextAlign}
                 placeholder="ঐচ্ছিক"
               />
             </EditField>
@@ -741,54 +873,90 @@ function QuestionBlock({
           </>
         )}
       </div>
+      {showMarks && (
+        <span
+          className="shrink-0 self-start whitespace-nowrap rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold leading-none text-slate-600"
+          style={{ fontSize: `${smallPt}pt` }}
+          title={texts.marks}
+          aria-label={`${texts.marks} ${marksLabel}`}
+        >
+          {marksLabel}
+        </span>
+      )}
     </div>
   );
 }
 
-function AnswerKeyBlock({ paper, layout, fmt }) {
-  const entries = paper.answer_key || [];
+function AnswerKeyBlock({ entries: answerKey, layout, fmt, grouped = false }) {
+  const entries = answerKey || [];
   if (!entries.length) return null;
   const { questionPt } = paperFontSizes(layout);
   const texts = paperTexts(layout.paperLang);
+  const gridClass = cn(
+    'grid gap-1 text-slate-700',
+    layout.pageSize === 'A5' ? 'grid-cols-2' : 'grid-cols-4'
+  );
+
+  const groups = [];
+  if (grouped) {
+    const byCategory = new Map();
+    entries.forEach((entry) => {
+      const key = `${entry.groupIndex ?? 0}|${entry.type ?? ''}`;
+      if (!byCategory.has(key)) {
+        byCategory.set(key, { type: entry.type, items: [] });
+      }
+      byCategory.get(key).items.push(entry);
+    });
+    groups.push(...byCategory.values());
+  } else {
+    groups.push({ type: '', items: entries });
+  }
+
+  const renderEntry = (a) => {
+    const marker = a.correct_option
+      ? optionMarker(
+          a.correct_option - 1,
+          layout.markerStyle,
+          layout.numberFormat
+        )
+      : null;
+    return (
+      <p key={`${a.groupIndex ?? 0}-${a.type ?? ''}-${a.number}`}>
+        <span className="font-semibold">{fmt(a.number)}.</span>{' '}
+        {a.answer != null && (
+          <Markdown
+            inline
+            style={{ fontSize: `${questionPt}pt` }}
+            className="text-slate-700"
+          >
+            {String(a.answer)}
+          </Markdown>
+        )}
+        {marker && (
+          <span className="ml-1 text-xs text-slate-500">({marker.label})</span>
+        )}
+      </p>
+    );
+  };
 
   return (
     <div className="rounded-lg border border-slate-300 p-3">
       <h4 className="mb-1.5 text-sm font-semibold text-slate-800">
         {texts.answerKey}
       </h4>
-      <div
-        className={cn(
-          'grid gap-1 text-slate-700',
-          layout.pageSize === 'A5' ? 'grid-cols-2' : 'grid-cols-4'
-        )}
-        style={{ fontSize: `${questionPt}pt` }}
-      >
-        {entries.map((a) => {
-          const marker = a.correct_option
-            ? optionMarker(
-                a.correct_option - 1,
-                layout.markerStyle,
-                layout.numberFormat
-              )
-            : null;
-          return (
-            <p key={a.number}>
-              <span className="font-semibold">{fmt(a.number)}.</span>{' '}
-              {a.answer != null && (
-                <Markdown
-                  inline
-                  style={{ fontSize: `${questionPt}pt` }}
-                  className="text-slate-700"
-                >
-                  {String(a.answer)}
-                </Markdown>
-              )}
-              {marker && (
-                <span className="ml-1 text-xs text-slate-500">({marker.label})</span>
-              )}
-            </p>
-          );
-        })}
+      <div className="space-y-2">
+        {groups.map((group, index) => (
+          <div key={`${group.type}-${index}`}>
+            {grouped && groups.length > 1 && group.type && (
+              <p className="mb-1 text-xs font-semibold text-slate-600">
+                {group.type}
+              </p>
+            )}
+            <div className={gridClass} style={{ fontSize: `${questionPt}pt` }}>
+              {group.items.map(renderEntry)}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -863,6 +1031,7 @@ function PaperContent({
   const timerRef = useRef(null);
   const syncToBankRef = useRef(false);
   const editedFieldsRef = useRef(new Map());
+  const editedTypesRef = useRef(new Map());
   const [syncToBank, setSyncToBank] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
@@ -871,6 +1040,7 @@ function PaperContent({
     latestRef.current = initialPaper;
     dirtyRef.current = false;
     editedFieldsRef.current = new Map();
+    editedTypesRef.current = new Map();
     setSaveState('idle');
     // Only reload when a different paper arrives.
   }, [initialPaper?.id, initialPaper?.generated_at]);
@@ -946,6 +1116,19 @@ function PaperContent({
     }
   };
 
+  const syncTypesToBank = async () => {
+    const entries = [...editedTypesRef.current.entries()];
+    if (!entries.length) return;
+    editedTypesRef.current = new Map();
+    for (const [id, description] of entries) {
+      try {
+        await API.types.update(id, { description });
+      } catch (error) {
+        toast.error(error.message);
+      }
+    }
+  };
+
   const saveNow = async () => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -964,6 +1147,9 @@ function PaperContent({
       if (syncToBankRef.current) {
         await syncQuestionsToBank(current);
       }
+      // A category description belongs to the question type, so keep the type
+      // in sync even when question-level sync is disabled.
+      await syncTypesToBank();
       setSaveState('saved');
     } catch (error) {
       dirtyRef.current = true;
@@ -992,6 +1178,7 @@ function PaperContent({
       if (dirtyRef.current && latestRef.current?.id) {
         API.papers.update(latestRef.current.id, latestRef.current).catch(() => {});
       }
+      syncTypesToBank();
     },
     []
   );
@@ -1087,6 +1274,22 @@ function PaperContent({
       return withTotals({ ...prev, questions });
     });
 
+  const patchCategoryDescription = (q, value) =>
+    patch((prev) => {
+      const key = categoryKey(q);
+      if (q.type_id != null && (q.type_description || '') !== value) {
+        editedTypesRef.current.set(q.type_id, value);
+      }
+      return {
+        ...prev,
+        questions: (prev.questions || []).map((question) =>
+          categoryKey(question) === key
+            ? { ...question, type_description: value }
+            : question
+        ),
+      };
+    });
+
   const finishEditing = async () => {
     await saveNow();
     setEditing(false);
@@ -1104,7 +1307,18 @@ function PaperContent({
     headings: { ...DEFAULT_LAYOUT.headings, ...(layout?.headings || {}) },
     watermark: watermarkSettings(layout?.watermark),
   };
-  const questions = paper.questions || [];
+  const rawQuestions = paper.questions || [];
+  const groupByCategory = l.sortByCategory !== false;
+  const restartNumbering =
+    groupByCategory && l.restartNumberingPerCategory !== false;
+  const viewItems = groupByCategory
+    ? groupQuestionsByCategory(
+        rawQuestions,
+        restartNumbering,
+        l.categoryOrder
+      )
+    : plainQuestionItems(rawQuestions);
+  const viewAnswerKey = buildAnswerKey(viewItems);
   const dims = pageDimensions(l);
   const margin = Math.min(40, Math.max(5, Number(l.margin) || 14));
   const contentWidth = dims.width - margin * 2;
@@ -1115,7 +1329,8 @@ function PaperContent({
   const pageName = PAGE_SIZES[l.pageSize]?.label || 'A4';
   const orientationName = l.orientation === 'landscape' ? 'আড়াআড়ি' : 'খাড়া';
   const fmt = (value) => formatNumber(value, l.numberFormat);
-  const header = headerValues(paper, l, fmt, paperTexts(l.paperLang));
+  const texts = paperTexts(l.paperLang);
+  const header = headerValues(paper, l, fmt, texts);
   const headerTogglesOn = [
     'institute',
     'class',
@@ -1129,17 +1344,14 @@ function PaperContent({
     typeof paper.include_answers === 'boolean'
       ? paper.include_answers
       : Array.isArray(paper.answer_key) && paper.answer_key.length > 0;
-  const answerShown =
-    l.headings.answerKey &&
-    Array.isArray(paper.answer_key) &&
-    paper.answer_key.length > 0;
+  const answerShown = l.headings.answerKey && viewAnswerKey.length > 0;
   const watermarkLogo = paper.institute?.logo_url || '';
   const watermarkImage = l.watermark.image || '';
   const questionGapMm = Math.min(20, Math.max(0, Number(l.questionGap) || 0));
   const questionGapStyle = { paddingBottom: `${questionGapMm}mm` };
-  const subjectId = paper.meta?.subject_id ?? questions[0]?.subject_id ?? '';
+  const subjectId = paper.meta?.subject_id ?? rawQuestions[0]?.subject_id ?? '';
   const lockedIds = new Set(
-    questions.map((question) => question.id).filter((id) => id != null)
+    rawQuestions.map((question) => question.id).filter((id) => id != null)
   );
 
   const measureRef = useRef(null);
@@ -1242,21 +1454,35 @@ function PaperContent({
     onInstitute: patchInstitute,
     onMeta: patchMeta,
   };
-  const questionProps = (q, index) => ({
-    q,
+  const questionProps = (item, index) => ({
+    q: item.q,
     index,
     layout: l,
     editing,
     showAnswers: answersVisible,
-    onChange: (changes) => patchQuestion(index, changes),
-    onImage: (file) => patchImage(index, file),
-    onAnswerImage: (file) => patchAnswerImage(index, file),
-    onRemove: () => removeQuestion(index),
+    onChange: (changes) => patchQuestion(item.sourceIndex, changes),
+    onImage: (file) => patchImage(item.sourceIndex, file),
+    onAnswerImage: (file) => patchAnswerImage(item.sourceIndex, file),
+    onRemove: () => removeQuestion(item.sourceIndex),
   });
-  const copyQuestionProps = (q, index) => ({
-    ...questionProps(q, index),
+  const copyQuestionProps = (item, index) => ({
+    ...questionProps(item, index),
     narrow: true,
   });
+  const renderPaperItem = (item, index, props, keyPrefix) => (
+    <div key={`${keyPrefix}-${item.q.id ?? index}`} style={questionGapStyle}>
+      {item.groupStart && (
+        <CategoryHeader
+          q={item.q}
+          layout={l}
+          texts={texts}
+          editing={editing}
+          onDescription={(value) => patchCategoryDescription(item.q, value)}
+        />
+      )}
+      <QuestionBlock {...props} />
+    </div>
+  );
 
   return (
     <div className="space-y-4 print:space-y-0">
@@ -1280,18 +1506,34 @@ function PaperContent({
               <PaperHeader {...headerProps} />
             </div>
           )}
-          {questions.map((q, index) => (
+          {viewItems.map((item, index) => (
             <div
-              key={`m-${q.id ?? index}`}
+              key={`m-${item.q.id ?? index}`}
               data-measure="q"
               style={{ width: `${colWidth}mm`, ...questionGapStyle }}
             >
-              <QuestionBlock {...questionProps(q, index)} />
+              {item.groupStart && (
+                <CategoryHeader
+                  q={item.q}
+                  layout={l}
+                  texts={texts}
+                  editing={editing}
+                  onDescription={(value) =>
+                    patchCategoryDescription(item.q, value)
+                  }
+                />
+              )}
+              <QuestionBlock {...questionProps(item, index)} />
             </div>
           ))}
           {answerShown && (
             <div data-measure="answer" className="pt-2">
-              <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+              <AnswerKeyBlock
+                entries={viewAnswerKey}
+                layout={l}
+                fmt={fmt}
+                grouped={restartNumbering}
+              />
             </div>
           )}
         </div>
@@ -1303,18 +1545,34 @@ function PaperContent({
                 <PaperHeader {...headerProps} />
               </div>
             )}
-            {questions.map((q, index) => (
+            {viewItems.map((item, index) => (
               <div
-                key={`m2-${q.id ?? index}`}
+                key={`m2-${item.q.id ?? index}`}
                 data-measure="q"
                 style={{ width: `${copyWidth}mm`, ...questionGapStyle }}
               >
-                <QuestionBlock {...copyQuestionProps(q, index)} />
+                {item.groupStart && (
+                  <CategoryHeader
+                  q={item.q}
+                  layout={l}
+                  texts={texts}
+                  editing={editing}
+                  onDescription={(value) =>
+                    patchCategoryDescription(item.q, value)
+                  }
+                />
+                )}
+                <QuestionBlock {...copyQuestionProps(item, index)} />
               </div>
             ))}
             {answerShown && (
               <div data-measure="answer" className="pt-2">
-                <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+                <AnswerKeyBlock
+                  entries={viewAnswerKey}
+                  layout={l}
+                  fmt={fmt}
+                  grouped={restartNumbering}
+                />
               </div>
             )}
           </div>
@@ -1449,25 +1707,25 @@ function PaperContent({
 
                       <div className="relative z-10 min-h-0 flex-1">
                         {(page.questions || []).map((questionIndex) => {
-                          const q = questions[questionIndex];
-                          if (!q) return null;
-                          return (
-                            <div
-                              key={`${copyIndex}-${q.id ?? questionIndex}`}
-                              style={questionGapStyle}
-                            >
-                              <QuestionBlock {...copyQuestionProps(q, questionIndex)} />
-                            </div>
+                          const item = viewItems[questionIndex];
+                          if (!item) return null;
+                          return renderPaperItem(
+                            item,
+                            questionIndex,
+                            copyQuestionProps(item, questionIndex),
+                            `copy-${copyIndex}`
                           );
                         })}
                       </div>
 
-                      <span
-                        className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
-                        style={{ bottom: '2mm' }}
-                      >
-                        {fmt(pageIndex + 1)} / {fmt(pages.length)}
-                      </span>
+                      {l.showPageNumbers !== false && (
+                        <span
+                          className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                          style={{ bottom: '2mm' }}
+                        >
+                          {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1487,7 +1745,12 @@ function PaperContent({
 
                   {page.answerKey ? (
                     <div className="relative z-10 min-h-0 flex-1">
-                      <AnswerKeyBlock paper={paper} layout={l} fmt={fmt} />
+                      <AnswerKeyBlock
+                        entries={viewAnswerKey}
+                        layout={l}
+                        fmt={fmt}
+                        grouped={restartNumbering}
+                      />
                     </div>
                   ) : twoCols ? (
                     <div
@@ -1500,12 +1763,13 @@ function PaperContent({
                       {(page.columns || []).map((column, columnIndex) => (
                         <div key={columnIndex} className="min-w-0">
                           {column.map((questionIndex) => {
-                            const q = questions[questionIndex];
-                            if (!q) return null;
-                            return (
-                              <div key={q.id ?? questionIndex} style={questionGapStyle}>
-                                <QuestionBlock {...questionProps(q, questionIndex)} />
-                              </div>
+                            const item = viewItems[questionIndex];
+                            if (!item) return null;
+                            return renderPaperItem(
+                              item,
+                              questionIndex,
+                              questionProps(item, questionIndex),
+                              `col-${columnIndex}`
                             );
                           })}
                         </div>
@@ -1514,23 +1778,26 @@ function PaperContent({
                   ) : (
                     <div className="relative z-10 min-h-0 flex-1">
                       {(page.questions || []).map((questionIndex) => {
-                        const q = questions[questionIndex];
-                        if (!q) return null;
-                        return (
-                          <div key={q.id ?? questionIndex} style={questionGapStyle}>
-                            <QuestionBlock {...questionProps(q, questionIndex)} />
-                          </div>
+                        const item = viewItems[questionIndex];
+                        if (!item) return null;
+                        return renderPaperItem(
+                          item,
+                          questionIndex,
+                          questionProps(item, questionIndex),
+                          'page'
                         );
                       })}
                     </div>
                   )}
 
-                  <span
-                    className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
-                    style={{ bottom: '2mm' }}
-                  >
-                    {fmt(pageIndex + 1)} / {fmt(pages.length)}
-                  </span>
+                  {l.showPageNumbers !== false && (
+                    <span
+                      className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                      style={{ bottom: '2mm' }}
+                    >
+                      {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                    </span>
+                  )}
                 </>
               )}
             </section>

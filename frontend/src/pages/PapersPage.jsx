@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useToast } from '../context/ToastContext.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { API } from '../lib/api.js';
-import { DEFAULT_LAYOUT } from '../lib/paperLayout.js';
+import { DEFAULT_LAYOUT, paperCategories } from '../lib/paperLayout.js';
 import { bnNum, prettyDate } from '../lib/utils.js';
 import { Icon } from '../components/Icon.jsx';
 import {
@@ -33,6 +33,7 @@ function PaperDetail({ id, onBack }) {
           layout={layout}
           onChange={(patch) => setLayout((current) => ({ ...current, ...patch }))}
           hasLogo={!!paper?.institute?.logo_url}
+          categories={paperCategories(paper?.questions)}
         />
       </aside>
     </div>

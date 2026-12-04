@@ -404,6 +404,25 @@ fn enrich_paper(conn: &Connection, value: &mut Value) {
         let Some(q) = item.as_object_mut() else {
             continue;
         };
+        if let Some(type_id) = q.get("type_id").and_then(Value::as_i64) {
+            let description: Option<String> = conn
+                .query_row(
+                    "SELECT description FROM question_types WHERE id=?",
+                    [type_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .ok()
+                .flatten();
+            match description {
+                Some(text) if !text.is_empty() => {
+                    q.insert("type_description".to_string(), Value::String(text));
+                }
+                _ => {
+                    q.remove("type_description");
+                }
+            }
+        }
         let Some(id) = q.get("id").and_then(Value::as_i64) else {
             continue;
         };

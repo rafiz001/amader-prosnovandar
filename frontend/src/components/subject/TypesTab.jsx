@@ -17,6 +17,7 @@ import {
   LoadingBlock,
   Modal,
   Select,
+  Textarea,
 } from '../ui/index.js';
 
 export function TypesTab({ subjectId, onChanged }) {
@@ -27,17 +28,21 @@ export function TypesTab({ subjectId, onChanged }) {
   );
 
   const [editor, setEditor] = useState(null);
-  const [form, setForm] = useState({ name: '', kind: 'text' });
+  const [form, setForm] = useState({ name: '', kind: 'text', description: '' });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [removing, setRemoving] = useState(false);
 
   const openCreate = () => {
-    setForm({ name: '', kind: 'text' });
+    setForm({ name: '', kind: 'text', description: '' });
     setEditor({ mode: 'create' });
   };
   const openEdit = (t) => {
-    setForm({ name: t.name || '', kind: t.kind || 'text' });
+    setForm({
+      name: t.name || '',
+      kind: t.kind || 'text',
+      description: t.description || '',
+    });
     setEditor({ mode: 'edit', type: t });
   };
 
@@ -48,10 +53,14 @@ export function TypesTab({ subjectId, onChanged }) {
     setSaving(true);
     try {
       if (editor.mode === 'create') {
-        await API.types.create(subjectId, { name, kind: form.kind });
+        await API.types.create(subjectId, {
+          name,
+          kind: form.kind,
+          description: form.description.trim(),
+        });
         toast.success('প্রশ্নের ধরন তৈরি হয়েছে');
       } else {
-        const payload = { name };
+        const payload = { name, description: form.description.trim() };
         if (form.kind !== editor.type.kind) payload.kind = form.kind;
         await API.types.update(editor.type.id, payload);
         toast.success('প্রশ্নের ধরন হালনাগাদ হয়েছে');
@@ -120,6 +129,11 @@ export function TypesTab({ subjectId, onChanged }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">{t.name}</p>
                   <p className="text-xs text-slate-500">{bnNum(t.question_count)}টি প্রশ্ন</p>
+                  {t.description && (
+                    <p className="mt-0.5 truncate text-xs text-slate-400">
+                      {t.description}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1">
                   <Button
@@ -188,6 +202,19 @@ export function TypesTab({ subjectId, onChanged }) {
               <option value="true_false">সত্য/মিথ্যা</option>
               <option value="text">লিখিত — সাধারণ, ঐচ্ছিক আদর্শ উত্তর</option>
             </Select>
+          </Field>
+          <Field
+            label="ডিফল্ট বিভাগীয় নির্দেশনা"
+            hint="প্রশ্নপত্রে এই ধরনের বিভাগের শিরোনামের নিচে নির্দেশনা হিসেবে দেখানো হবে (ঐচ্ছিক)"
+          >
+            <Textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, description: e.target.value }))
+              }
+              placeholder="যেমন: নিচের প্রশ্নগুলোর সঠিক উত্তর নির্বাচন করো।"
+            />
           </Field>
         </form>
       </Modal>

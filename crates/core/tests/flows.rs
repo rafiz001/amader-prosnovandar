@@ -180,6 +180,150 @@ fn question_style_roundtrip_and_update_in_place() {
 }
 
 #[test]
+fn question_type_description_roundtrips_to_questions() {
+    let mut conn = app();
+    let class = call(&mut conn, "classes.create", json!({ "name": "নবম" }));
+    let class_id = class["id"].as_i64().unwrap();
+    let subject = call(
+        &mut conn,
+        "subjects.create",
+        json!({ "class_id": class_id, "name": "বিজ্ঞান" }),
+    );
+    let subject_id = subject["id"].as_i64().unwrap();
+
+    let created_type = call(
+        &mut conn,
+        "types.create",
+        json!({
+            "subject_id": subject_id,
+            "name": "সৃজনশীল",
+            "kind": "text",
+            "description": "যেকোন ৩টি প্রশ্নের উত্তর করো।"
+        }),
+    );
+    let type_id = created_type["id"].as_i64().unwrap();
+    assert_eq!(created_type["description"], "যেকোন ৩টি প্রশ্নের উত্তর করো।");
+
+    let question = call(
+        &mut conn,
+        "questions.create",
+        json!({
+            "subject_id": subject_id,
+            "type_id": type_id,
+            "text": "একটি প্রশ্ন"
+        }),
+    );
+    assert_eq!(question["type_description"], "যেকোন ৩টি প্রশ্নের উত্তর করো।");
+
+    let updated_type = call(
+        &mut conn,
+        "types.update",
+        json!({
+            "id": type_id,
+            "description": "যেকোন ২টি প্রশ্নের উত্তর করো।"
+        }),
+    );
+    assert_eq!(updated_type["description"], "যেকোন ২টি প্রশ্নের উত্তর করো।");
+
+    let listed = call(
+        &mut conn,
+        "questions.list",
+        json!({ "subject_id": subject_id }),
+    );
+    assert_eq!(listed["total"], 1);
+    assert_eq!(
+        listed["items"][0]["type_description"],
+        "যেকোন ২টি প্রশ্নের উত্তর করো।"
+    );
+}
+
+#[test]
+fn ai_json_import_can_target_type_chapter_and_instruction() {
+    use base64::Engine;
+
+    let mut conn = app();
+    let class = call(&mut conn, "classes.create", json!({ "name": "একাদশ" }));
+    let class_id = class["id"].as_i64().unwrap();
+    let subject = call(
+        &mut conn,
+        "subjects.create",
+        json!({ "class_id": class_id, "name": "উচ্চতর গণিত" }),
+    );
+    let subject_id = subject["id"].as_i64().unwrap();
+
+    let selected_type = call(
+        &mut conn,
+        "types.create",
+        json!({
+            "subject_id": subject_id,
+            "name": "সৃজনশীল",
+            "kind": "text",
+            "description": "পুরোনো নির্দেশনা"
+        }),
+    );
+    let chapter = call(
+        &mut conn,
+        "chapters.create",
+        json!({ "subject_id": subject_id, "name": "অধ্যায় ১" }),
+    );
+
+    let doc = json!({
+        "format": "question-bank",
+        "version": 2,
+        "classes": [{
+            "name": "একাদশ",
+            "description": "",
+            "subjects": [{
+                "name": "উচ্চতর গণিত",
+                "code": "",
+                "chapters": [{
+                    "name": "অধ্যায় ১",
+                    "position": chapter["position"],
+                    "description": ""
+                }],
+                "question_types": [{
+                    "name": "সৃজনশীল",
+                    "kind": "text",
+                    "description": "যেকোনো ৩টি প্রশ্নের উত্তর দাও।"
+                }],
+                "questions": [{
+                    "type": "সৃজনশীল",
+                    "chapter": "অধ্যায় ১",
+                    "text": "একটি সৃজনশীল প্রশ্ন",
+                    "answer": "একটি উত্তর",
+                    "instruction": "এই লাইনটি উপেক্ষা করা উচিত"
+                }]
+            }]
+        }],
+        "files": []
+    });
+    let data_base64 =
+        base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&doc).unwrap());
+
+    let imported = call(
+        &mut conn,
+        "import",
+        json!({
+            "data_base64": data_base64,
+            "filename": "ai-questions.json",
+            "format": "json",
+            "mode": "merge"
+        }),
+    );
+    assert_eq!(imported["questions_added"], 1);
+
+    let listed = call(
+        &mut conn,
+        "questions.list",
+        json!({ "subject_id": subject_id }),
+    );
+    let question = &listed["items"][0];
+    assert_eq!(question["type_id"], selected_type["id"]);
+    assert_eq!(question["chapter_id"], chapter["id"]);
+    assert_eq!(question["type_description"], "যেকোনো ৩টি প্রশ্নের উত্তর দাও।");
+}
+
+#[test]
 fn backup_preview_and_scoped_date_filter() {
     let mut conn = app();
 

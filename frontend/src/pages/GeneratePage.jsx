@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useToast } from '../context/ToastContext.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { API } from '../lib/api.js';
-import { DEFAULT_LAYOUT } from '../lib/paperLayout.js';
+import { DEFAULT_LAYOUT, paperCategories } from '../lib/paperLayout.js';
 import { bnNum } from '../lib/utils.js';
 import { Button, Card, CardHeader, Field, Input, PageHeader, Select } from '../components/ui/index.js';
 import { QuestionFilterPanel } from '../components/questions/QuestionFilterPanel.jsx';
@@ -171,6 +171,7 @@ export function GeneratePage() {
               layout={layout}
               onChange={updateLayout}
               hasLogo={!!result?.institute?.logo_url}
+              categories={paperCategories(result?.questions)}
             />
           </aside>
         </div>

@@ -28,6 +28,8 @@ const ICON_PATHS = {
   arrowLeft: 'M19 12H5m0 0 6-6m-6 6 6 6',
   save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2ZM17 21v-8H7v8M7 3v5h8',
   menu: 'M3 6h18M3 12h18M3 18h18',
+  arrowUp: 'M12 19V5m0 0-6 6m6-6 6 6',
+  arrowDown: 'M12 5v14m0 0 6-6m-6 6-6-6',
   filter: 'M3 5h18l-7 8v6l-4 2v-8L3 5Z',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
   printer:

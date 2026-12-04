@@ -259,6 +259,7 @@ fn create_type(conn: &Connection, p: &Fields) -> Result<Value> {
     assert_subject(conn, subject_id)?;
     let name = required(&p.str("name"), "name")?;
     let kind = p.str("kind").to_lowercase();
+    let description = p.str("description");
     if !QUESTION_KINDS.contains(&kind.as_str()) {
         return Err(http_err(
             400,
@@ -266,8 +267,8 @@ fn create_type(conn: &Connection, p: &Fields) -> Result<Value> {
         ));
     }
     conn.execute(
-        "INSERT INTO question_types (subject_id, name, kind) VALUES (?,?,?)",
-        rusqlite::params![subject_id, name, kind],
+        "INSERT INTO question_types (subject_id, name, kind, description) VALUES (?,?,?,?)",
+        rusqlite::params![subject_id, name, kind, description],
     )?;
     let t = find_type(conn, conn.last_insert_rowid())?;
     to_json(&t)
@@ -280,6 +281,11 @@ fn update_type_op(conn: &Connection, p: &Fields) -> Result<Value> {
         required(&p.str("name"), "name")?
     } else {
         cur.name.clone()
+    };
+    let description = if p.has("description") {
+        p.str("description")
+    } else {
+        cur.description.clone()
     };
     let mut kind = cur.kind.clone();
     if p.has("kind") {
@@ -301,8 +307,8 @@ fn update_type_op(conn: &Connection, p: &Fields) -> Result<Value> {
         }
     }
     conn.execute(
-        "UPDATE question_types SET name=?, kind=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-        rusqlite::params![name, kind, id],
+        "UPDATE question_types SET name=?, kind=?, description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+        rusqlite::params![name, kind, description, id],
     )?;
     to_json(&find_type(conn, id)?)
 }

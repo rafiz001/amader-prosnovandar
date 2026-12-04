@@ -15,6 +15,7 @@ import {
   LoadingBlock,
   PageHeader,
   Select,
+  Textarea,
 } from '../components/ui/index.js';
 
 function RestoreResult({ result }) {
@@ -42,36 +43,102 @@ function RestoreResult({ result }) {
   );
 }
 
-function buildAiPrompt({ lang = 'bn', className, subjectName, typeNames, chapterNames }) {
-  const types =
-    typeNames && typeNames.length
-      ? typeNames.join(', ')
-      : 'MCQ, True/False, Plain (or mcq / true_false / text)';
-  const chapters =
-    chapterNames && chapterNames.length
-      ? chapterNames.join(', ')
-      : lang === 'en'
-        ? 'any chapter name as needed'
-        : 'প্রয়োজন অনুযায়ী অধ্যায়ের নাম';
-  const example = `{
-  "questions": [
-    {
-      "type": "MCQ",
-      "chapter": "Chapter name (optional)",
-      "text": "Question text; Markdown and inline math like $...$ are supported",
-      "math": "Optional display LaTeX",
-      "options": ["Option 1", "Option 2", "Option 3", "Option 4"],
-      "correct_option": 1,
-      "answer": "true",
-      "description": "Solution or explanation (optional)",
-      "marks": 1,
-      "difficulty": "medium",
-      "lang": "bn",
-      "font_pt": 0,
-      "align": ""
-    }
-  ]
-}`;
+const AI_KIND_LABELS = {
+  mcq: { bn: 'বহুনির্বাচনি', en: 'MCQ' },
+  true_false: { bn: 'সত্য/মিথ্যা', en: 'True/False' },
+  text: { bn: 'লিখিত', en: 'Written' },
+};
+
+function aiTypeLabel(type, lang) {
+  return `${type.name} (${AI_KIND_LABELS[type.kind]?.[lang] || type.kind})`;
+}
+
+function buildAiPrompt({
+  lang = 'bn',
+  className,
+  subjectName,
+  types = [],
+  chapters = [],
+  typeName = '',
+  typeKind = '',
+  instruction = '',
+  chapterName = '',
+}) {
+  const selectedKind = typeKind || (typeName ? 'text' : '');
+  const typeList = types.length
+    ? types
+        .map((type) => {
+          const description = (type.description || '').trim();
+          return `- ${aiTypeLabel(type, lang)}${description ? `: ${description}` : ''}`;
+        })
+        .join('\n')
+    : lang === 'en'
+      ? '- MCQ (mcq)\n- True/False (true_false)\n- Plain (text)'
+      : '- MCQ (বহুনির্বাচনি)\n- True/False (সত্য/মিথ্যা)\n- Plain (লিখিত)';
+  const chapterList = chapters.length
+    ? chapters.map((name) => `- ${name}`).join('\n')
+    : lang === 'en'
+      ? '- (no chapters yet; omit the chapter field)'
+      : '- (এখনো কোনো অধ্যায় নেই; chapter বাদ দাও)';
+  const typeTarget = typeName
+    ? lang === 'en'
+      ? `Use exactly this question type for every question: ${typeName}`
+      : `প্রতিটি প্রশ্নের type হবে ঠিক: ${typeName}`
+    : lang === 'en'
+      ? 'Choose one of the allowed question types below for each question.'
+      : 'প্রতিটি প্রশ্নের জন্য নিচের ব্যবহারযোগ্য ধরনগুলোর একটি বেছে নাও।';
+  const chapterTarget = chapterName
+    ? lang === 'en'
+      ? `Use exactly this chapter for every question: ${chapterName}`
+      : `প্রতিটি প্রশ্নের chapter হবে ঠিক: ${chapterName}`
+    : lang === 'en'
+      ? 'Use one of the chapter names below when it fits; otherwise omit the chapter field.'
+      : 'প্রযোজ্য হলে নিচের অধ্যায়ের নামগুলোর একটি ব্যবহার করো; না হলে chapter বাদ দাও।';
+  const instructionNote = instruction.trim()
+    ? lang === 'en'
+      ? `Section instruction for context only (do not repeat it in any question): ${instruction.trim()}`
+      : `শুধু প্রসঙ্গ হিসেবে বিভাগীয় নির্দেশনা (কোনো প্রশ্নে এটি হুবহু লিখবে না): ${instruction.trim()}`
+    : lang === 'en'
+      ? 'Section instructions are managed by the app; do not add instruction lines to individual questions.'
+      : 'বিভাগীয় নির্দেশনা অ্যাপ নিজেই পরিচালনা করে; আলাদা প্রশ্নে কোনো নির্দেশনা লাইন যোগ করবে না।';
+
+  const exampleQuestion = typeName
+    ? {
+        type: typeName,
+        ...(chapterName ? { chapter: chapterName } : {}),
+        text: 'Question text; Markdown and inline math like $...$ are supported',
+        math: 'Optional display LaTeX',
+        ...(selectedKind === 'mcq'
+          ? {
+              options: ['Option 1', 'Option 2', 'Option 3', 'Option 4'],
+              correct_option: 1,
+            }
+          : {}),
+        ...(selectedKind === 'true_false' ? { answer: 'true' } : {}),
+        ...(selectedKind === 'text' ? { answer: 'Optional model answer' } : {}),
+        description: 'Solution or explanation (optional)',
+        marks: 1,
+        difficulty: 'medium',
+        lang: 'bn',
+        font_pt: 0,
+        align: '',
+      }
+    : {
+        type: 'MCQ',
+        chapter: 'Chapter name (optional)',
+        text: 'Question text; Markdown and inline math like $...$ are supported',
+        math: 'Optional display LaTeX',
+        options: ['Option 1', 'Option 2', 'Option 3', 'Option 4'],
+        correct_option: 1,
+        answer: 'true',
+        description: 'Solution or explanation (optional)',
+        marks: 1,
+        difficulty: 'medium',
+        lang: 'bn',
+        font_pt: 0,
+        align: '',
+      };
+  const example = JSON.stringify({ questions: [exampleQuestion] }, null, 2);
 
   if (lang === 'en') {
     return `You are generating questions for a school question bank.
@@ -79,14 +146,21 @@ Return the JSON inside ONE fenced code block labeled json (\`\`\`json ... \`\`\`
 
 Class: ${className || '—'}
 Subject: ${subjectName || '—'}
-Allowed question types: ${types}
-Chapters: ${chapters}
+${typeTarget}
+Allowed question types:
+${typeList}
+
+${chapterTarget}
+Chapters:
+${chapterList}
+
+${instructionNote}
 
 Example JSON (use these exact keys):
 ${example}
 
 Rules:
-- type: one of the allowed question type names above, or mcq / true_false / text.
+- type: use the exact question type name above; do not invent one.
 - mcq: options must be exactly 4 non-empty strings; correct_option must be 1 to 4.
 - true_false: answer must be "true" or "false"; do not include options.
 - text: answer is optional; do not include options.
@@ -94,7 +168,7 @@ Rules:
 - marks must be zero or a positive number; difficulty: easy / medium / hard.
 - lang: a language code such as bn, en, ar.
 - font_pt: 0 means use the paper's default size; align: "", left, center, right, justify.
-- Omit chapter if unknown.`;
+- Do not include an instruction field in individual questions.`;
   }
 
   return `তুমি একটি প্রশ্নব্যাংকের জন্য প্রশ্ন তৈরি করবে।
@@ -102,14 +176,21 @@ JSON-টি একটি json লেবেলযুক্ত fenced code block-�
 
 শ্রেণি: ${className || '—'}
 বিষয়: ${subjectName || '—'}
-ব্যবহারযোগ্য প্রশ্নের ধরন: ${types}
-অধ্যায়: ${chapters}
+${typeTarget}
+ব্যবহারযোগ্য প্রশ্নের ধরন:
+${typeList}
+
+${chapterTarget}
+অধ্যায়:
+${chapterList}
+
+${instructionNote}
 
 উদাহরণ JSON (ঠিক এই কীগুলো ব্যবহার করো):
 ${example}
 
 নিয়ম:
-- type: উপরের ধরনগুলোর একটি নাম, অথবা mcq / true_false / text।
+- type: উপরের প্রশ্নের ধরনের ঠিক নামটি ব্যবহার করো; নতুন নাম বানাবে না।
 - mcq: options ঠিক ৪টি অখালি স্ট্রিং; correct_option 1 থেকে 4।
 - true_false: answer অবশ্যই "true" বা "false"; options দিও না।
 - text: answer ঐচ্ছিক; options দিও না।
@@ -117,7 +198,7 @@ ${example}
 - marks শূন্য বা ধনাত্মক সংখ্যা; difficulty: easy / medium / hard।
 - lang: bn, en, ar ইত্যাদি ভাষা কোড।
 - font_pt: 0 = প্রশ্নপত্রের সাধারণ আকার; align: "", left, center, right, justify।
-- chapter না জানা থাকলে বাদ দাও।`;
+- আলাদা প্রশ্নে instruction ফিল্ড দিও না।`;
 }
 
 function textToBase64(text) {
@@ -145,6 +226,9 @@ export function BackupPage() {
 
   const [aiClassId, setAiClassId] = useState('');
   const [aiSubjectId, setAiSubjectId] = useState('');
+  const [aiTypeId, setAiTypeId] = useState('');
+  const [aiChapterId, setAiChapterId] = useState('');
+  const [aiInstruction, setAiInstruction] = useState('');
   const [aiPromptLang, setAiPromptLang] = useState('bn');
   const [aiJson, setAiJson] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -173,7 +257,7 @@ export function BackupPage() {
     () => (aiClassId ? API.subjects.list(Number(aiClassId)) : Promise.resolve([])),
     [aiClassId]
   );
-  const { data: aiTypes } = useResource(
+  const { data: aiTypes, reload: reloadAiTypes } = useResource(
     () => (aiSubjectId ? API.types.list(Number(aiSubjectId)) : Promise.resolve([])),
     [aiSubjectId]
   );
@@ -181,6 +265,15 @@ export function BackupPage() {
     () => (aiSubjectId ? API.chapters.list(Number(aiSubjectId)) : Promise.resolve([])),
     [aiSubjectId]
   );
+
+  useEffect(() => {
+    if (!aiTypeId) {
+      setAiInstruction('');
+      return;
+    }
+    const selected = (aiTypes || []).find((type) => String(type.id) === String(aiTypeId));
+    setAiInstruction(selected?.description || '');
+  }, [aiTypeId, aiTypes]);
 
   const fullBackup = async () => {
     setBusy('full');
@@ -220,12 +313,22 @@ export function BackupPage() {
   const aiSubject = (aiSubjects || []).find(
     (sub) => String(sub.id) === String(aiSubjectId)
   );
+  const aiType = (aiTypes || []).find(
+    (type) => String(type.id) === String(aiTypeId)
+  );
+  const aiChapter = (aiChapters || []).find(
+    (chapter) => String(chapter.id) === String(aiChapterId)
+  );
   const aiPrompt = buildAiPrompt({
     lang: aiPromptLang,
     className: aiClass?.name,
     subjectName: aiSubject?.name,
-    typeNames: (aiTypes || []).map((type) => type.name),
-    chapterNames: (aiChapters || []).map((chapter) => chapter.name),
+    types: aiTypes || [],
+    chapters: (aiChapters || []).map((chapter) => chapter.name),
+    typeName: aiType?.name,
+    typeKind: aiType?.kind,
+    instruction: aiInstruction,
+    chapterName: aiChapter?.name,
   });
 
   const copyAiPrompt = async () => {
@@ -259,6 +362,40 @@ export function BackupPage() {
     if (!questions || questions.length === 0) {
       return toast.error('JSON-এ “questions” অ্যারে পাওয়া যায়নি');
     }
+
+    const declaredTypes = aiType ? [aiType] : aiTypes || [];
+    const questionTypes = declaredTypes.map((type) => ({
+      name: type.name,
+      kind: type.kind,
+      description:
+        aiType && String(type.id) === String(aiType.id)
+          ? aiInstruction.trim()
+          : type.description || '',
+    }));
+    const chapters = aiChapter
+      ? [
+          {
+            name: aiChapter.name,
+            position: aiChapter.position ?? 0,
+            description: aiChapter.description || '',
+          },
+        ]
+      : (aiChapters || []).map((chapter) => ({
+          name: chapter.name,
+          position: chapter.position ?? 0,
+          description: chapter.description || '',
+        }));
+    const preparedQuestions = questions.map((question) => {
+      if (!question || typeof question !== 'object' || Array.isArray(question)) {
+        return question;
+      }
+      const next = { ...question };
+      if (aiType) next.type = aiType.name;
+      if (aiChapter) next.chapter = aiChapter.name;
+      delete next.instruction;
+      return next;
+    });
+
     const doc = {
       format: 'question-bank',
       version: 2,
@@ -270,9 +407,9 @@ export function BackupPage() {
             {
               name: aiSubject.name,
               code: '',
-              chapters: [],
-              question_types: [],
-              questions,
+              chapters,
+              question_types: questionTypes,
+              questions: preparedQuestions,
             },
           ],
         },
@@ -292,6 +429,7 @@ export function BackupPage() {
       setAiResult(outcome);
       toast.success(`${bnNum(outcome.questions_added)}টি প্রশ্ন যোগ হয়েছে`);
       reloadPreview();
+      if (aiType) reloadAiTypes();
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -486,6 +624,9 @@ export function BackupPage() {
                 onChange={(e) => {
                   setAiClassId(e.target.value);
                   setAiSubjectId('');
+                  setAiTypeId('');
+                  setAiChapterId('');
+                  setAiInstruction('');
                   setAiResult(null);
                 }}
               >
@@ -502,6 +643,9 @@ export function BackupPage() {
                 value={aiSubjectId}
                 onChange={(e) => {
                   setAiSubjectId(e.target.value);
+                  setAiTypeId('');
+                  setAiChapterId('');
+                  setAiInstruction('');
                   setAiResult(null);
                 }}
                 disabled={!aiClassId}
@@ -514,7 +658,69 @@ export function BackupPage() {
                 ))}
               </Select>
             </Field>
+            <Field
+              label="বিভাগ / প্রশ্নের ধরন"
+              hint="একটি ধরন বাছলে সব প্রশ্ন সেই ধরনে যাবে; খালি রাখলে AI নিজে বেছে নেবে"
+            >
+              <Select
+                value={aiTypeId}
+                onChange={(e) => {
+                  setAiTypeId(e.target.value);
+                  setAiResult(null);
+                }}
+                disabled={!aiSubjectId}
+              >
+                <option value="">— AI নিজে বেছে নেবে —</option>
+                {(aiTypes || []).map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name} ({AI_KIND_LABELS[type.kind]?.bn || type.kind})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              label="অধ্যায়"
+              hint="একটি অধ্যায় বাছলে সব প্রশ্ন সেই অধ্যায়ে যাবে; খালি রাখলে AI/JSON-এর অধ্যায় ব্যবহার হবে"
+            >
+              <Select
+                value={aiChapterId}
+                onChange={(e) => {
+                  setAiChapterId(e.target.value);
+                  setAiResult(null);
+                }}
+                disabled={!aiSubjectId}
+              >
+                <option value="">— অধ্যায় ছাড়া / AI নিজে বেছে নেবে —</option>
+                {(aiChapters || []).map((chapter) => (
+                  <option key={chapter.id} value={chapter.id}>
+                    {chapter.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           </div>
+
+          {aiType ? (
+            <Field
+              label="বিভাগীয় নির্দেশনা"
+              hint="প্রশ্নের ধরনের সঙ্গে সংরক্ষিত হবে এবং প্রশ্নপত্রে এই বিভাগের নিচে দেখাবে"
+            >
+              <Textarea
+                rows={2}
+                value={aiInstruction}
+                onChange={(e) => {
+                  setAiInstruction(e.target.value);
+                  setAiResult(null);
+                }}
+                placeholder="যেমন: নিচের প্রশ্নগুলোর সঠিক উত্তর নির্বাচন করো।"
+              />
+            </Field>
+          ) : (
+            <p className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs leading-relaxed text-slate-500">
+              নির্দিষ্ট বিভাগ বাছলে তার বিভাগীয় নির্দেশনা এখানে সম্পাদনা করা যাবে এবং তা AI-এর
+              নির্দেশনায় যোগ হবে।
+            </p>
+          )}
 
           <details className="rounded-lg border border-slate-200 bg-slate-50/70">
             <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-slate-700">

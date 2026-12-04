@@ -225,6 +225,7 @@ pub struct QuestionRow {
     pub subject_id: i64,
     pub type_id: i64,
     pub type_name: String,
+    pub type_description: String,
     pub kind: String,
     pub chapter_id: Option<i64>,
     pub chapter_name: Option<String>,
@@ -250,7 +251,7 @@ pub struct QuestionRow {
 }
 
 const Q_SELECT: &str =
-    "SELECT q.id, q.subject_id, q.type_id, t.name, t.kind, q.chapter_id, ch.name,
+    "SELECT q.id, q.subject_id, q.type_id, t.name, t.description, t.kind, q.chapter_id, ch.name,
     q.text, q.math, q.image_id, q.answer_image_id, q.option_1, q.option_2, q.option_3, q.option_4,
     q.correct_option, q.answer, q.description, q.marks, q.difficulty, q.lang, q.font_pt, q.align,
     q.answer_align, q.description_align";
@@ -279,35 +280,36 @@ pub fn query_questions(
     let rows = stmt.query_map(params_from_iter(args.iter()), |row| {
         let mut opt: [Option<String>; 4] = Default::default();
         for (i, slot) in opt.iter_mut().enumerate() {
-            *slot = row.get::<_, Option<String>>(11 + i)?;
+            *slot = row.get::<_, Option<String>>(12 + i)?;
         }
         Ok(QuestionRow {
             id: row.get(0)?,
             subject_id: row.get(1)?,
             type_id: row.get(2)?,
             type_name: row.get(3)?,
-            kind: row.get(4)?,
-            chapter_id: row.get(5)?,
-            chapter_name: row.get(6)?,
-            text: row.get(7)?,
-            math: row.get(8)?,
-            image_id: row.get(9)?,
-            answer_image_id: row.get(10)?,
+            type_description: row.get(4)?,
+            kind: row.get(5)?,
+            chapter_id: row.get(6)?,
+            chapter_name: row.get(7)?,
+            text: row.get(8)?,
+            math: row.get(9)?,
+            image_id: row.get(10)?,
+            answer_image_id: row.get(11)?,
             opt,
-            correct: row.get(15)?,
-            answer: row.get(16)?,
-            description: row.get(17)?,
-            marks: row.get(18)?,
-            difficulty: row.get(19)?,
-            lang: row.get(20)?,
-            font_pt: row.get(21)?,
-            align: row.get(22)?,
-            answer_align: row.get(23)?,
-            description_align: row.get(24)?,
+            correct: row.get(16)?,
+            answer: row.get(17)?,
+            description: row.get(18)?,
+            marks: row.get(19)?,
+            difficulty: row.get(20)?,
+            lang: row.get(21)?,
+            font_pt: row.get(22)?,
+            align: row.get(23)?,
+            answer_align: row.get(24)?,
+            description_align: row.get(25)?,
             joined: scope,
-            subject_name: if scope { row.get(25)? } else { String::new() },
-            class_id: if scope { row.get(26)? } else { 0 },
-            class_name: if scope { row.get(27)? } else { String::new() },
+            subject_name: if scope { row.get(26)? } else { String::new() },
+            class_id: if scope { row.get(27)? } else { 0 },
+            class_name: if scope { row.get(28)? } else { String::new() },
         })
     })?;
 
@@ -466,6 +468,11 @@ pub fn serialize_question(conn: &Connection, q: &QuestionRow, answers: bool) -> 
         },
         type_id: q.type_id,
         type_name: q.type_name.clone(),
+        type_description: if q.type_description.is_empty() {
+            None
+        } else {
+            Some(q.type_description.clone())
+        },
         kind: q.kind.clone(),
         chapter_id: q.chapter_id,
         chapter_name: q.chapter_name.clone(),
