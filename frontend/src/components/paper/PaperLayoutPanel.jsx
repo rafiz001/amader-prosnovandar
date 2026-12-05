@@ -407,17 +407,49 @@ export function PaperLayoutPanel({
           </Select>
         </Field>
 
-        <Field label="মার্জিন (মিমি)">
-          <Input
-            type="number"
-            min="5"
-            max="40"
-            value={l.margin}
-            onChange={(e) =>
-              onChange({ margin: e.target.value === '' ? '' : Number(e.target.value) })
-            }
-          />
-        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field
+            label="পৃষ্ঠার মার্জিন (মিমি)"
+            hint="হেডারসহ পুরো পৃষ্ঠার চারপাশে"
+          >
+            <Input
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              value={l.margin}
+              onChange={(e) =>
+                onChange({
+                  margin: e.target.value === '' ? '' : Number(e.target.value),
+                })
+              }
+            />
+          </Field>
+          <Field
+            label="মূল অংশের মার্জিন (মিমি)"
+            hint="হেডারের নিচের প্রশ্ন অংশে অতিরিক্ত"
+          >
+            <Input
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              value={l.bodyMargin ?? 0}
+              onChange={(e) =>
+                onChange({
+                  bodyMargin: e.target.value === '' ? '' : Number(e.target.value),
+                })
+              }
+            />
+          </Field>
+        </div>
+
+        <Toggle
+          label="মার্জিন নির্দেশিকা দেখান"
+          hint="প্রিভিউতে মার্জিন রেখা ও হাতল দেখা যাবে; মুদ্রণে থাকবে না"
+          checked={l.showMarginGuides !== false}
+          onChange={(showMarginGuides) => onChange({ showMarginGuides })}
+        />
 
         <Field
           label="প্রশ্নপত্রের ভাষা"
@@ -577,6 +609,43 @@ export function PaperLayoutPanel({
               checked={!!l.showQuestionMarks}
               onChange={(showQuestionMarks) => onChange({ showQuestionMarks })}
             />
+            {l.sortByCategory !== false && (
+              <>
+                <Toggle
+                  label="বিভাগের নাম"
+                  hint="বিভাগের ক্রমিক নম্বর ও নাম দেখাবে"
+                  checked={l.showCategoryTitle !== false}
+                  onChange={(showCategoryTitle) => onChange({ showCategoryTitle })}
+                />
+                <Toggle
+                  label="বিভাগের নির্দেশনা"
+                  hint="বিভাগের নিচের ছোট নির্দেশনা দেখাবে"
+                  checked={l.showCategoryDescription !== false}
+                  onChange={(showCategoryDescription) =>
+                    onChange({ showCategoryDescription })
+                  }
+                />
+                <Toggle
+                  label="বিভাগের নম্বর"
+                  hint="প্রশ্নের নম্বরের মতো ডান পাশে বিভাগের মোট নম্বর"
+                  checked={l.showCategoryMarks !== false}
+                  onChange={(showCategoryMarks) => onChange({ showCategoryMarks })}
+                />
+                {l.showCategoryMarks !== false && (
+                  <Field label="বিভাগের নম্বরের ধরন">
+                    <Select
+                      value={l.categoryMarksStyle || 'formula'}
+                      onChange={(e) =>
+                        onChange({ categoryMarksStyle: e.target.value })
+                      }
+                    >
+                      <option value="formula">প্রশ্নসংখ্যা × নম্বর = মোট</option>
+                      <option value="total">শুধু মোট নম্বর</option>
+                    </Select>
+                  </Field>
+                )}
+              </>
+            )}
             <Toggle
               label="পৃষ্ঠা নম্বর"
               hint="প্রতিটি পৃষ্ঠার নিচে “পৃষ্ঠা / মোট” দেখাবে"

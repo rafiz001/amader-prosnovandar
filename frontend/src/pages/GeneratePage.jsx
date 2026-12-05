@@ -162,6 +162,7 @@ export function GeneratePage() {
             <PaperView
               paper={result}
               layout={layout}
+              onLayoutChange={updateLayout}
               onBack={() => setResult(null)}
               backLabel="ফর্মে ফিরে যান"
             />

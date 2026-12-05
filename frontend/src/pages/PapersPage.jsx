@@ -26,7 +26,14 @@ function PaperDetail({ id, onBack }) {
   return (
     <div className="paper-print-block grid gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0">
-        <PaperView paper={paper} layout={layout} onBack={onBack} />
+        <PaperView
+          paper={paper}
+          layout={layout}
+          onLayoutChange={(patch) =>
+            setLayout((current) => ({ ...current, ...patch }))
+          }
+          onBack={onBack}
+        />
       </div>
       <aside className="sticky top-14 z-10 self-start max-h-[calc(100vh-4rem)] overflow-y-auto print:hidden">
         <PaperLayoutPanel

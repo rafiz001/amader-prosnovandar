@@ -4,7 +4,6 @@ import { API } from '../../lib/api.js';
 import {
   DEFAULT_LAYOUT,
   PAGE_SIZES,
-  QUESTION_ALIGN_OPTIONS,
   categoryHint,
   categoryKey,
   compareCategories,
@@ -17,27 +16,36 @@ import {
   questionMarker,
   watermarkSettings,
 } from '../../lib/paperLayout.js';
-import { bnNum, cn, dirOf } from '../../lib/utils.js';
+import { cn, dirOf } from '../../lib/utils.js';
 import { Markdown } from '../markdown/Markdown.jsx';
-import { MarkdownEditor } from '../markdown/MarkdownEditor.jsx';
 import { MathTex } from '../markdown/MathTex.jsx';
 import { Badge, Button } from '../ui/index.js';
 import { Icon } from '../Icon.jsx';
 import { AddQuestionsModal } from './AddQuestionsModal.jsx';
+import { PaperQuestionEditor } from './PaperQuestionEditor.jsx';
 
 const MM_TO_PX = 96 / 25.4;
 const COLUMN_GAP_MM = 8;
 const COPY_GAP_MM = 10;
 const PAGE_SLACK_PX = 2;
-const MAX_IMAGE = 5 * 1024 * 1024;
+const MIN_MARGIN_MM = 0;
+const MAX_MARGIN_MM = 60;
 
-const PER_QUESTION_ALIGNS = [
-  { value: '', label: 'অটো' },
-  ...QUESTION_ALIGN_OPTIONS,
-];
+const EDIT_INPUT =
+  'w-full rounded-md border border-indigo-200 bg-white px-2 py-1 text-[13px] leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
+const EDIT_LABEL =
+  'mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-500';
 
-function clampPt(value) {
-  return Math.min(48, Math.max(4, Math.round((Number(value) || 4) * 10) / 10));
+function clampMm(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return MIN_MARGIN_MM;
+  return Math.min(MAX_MARGIN_MM, Math.max(MIN_MARGIN_MM, Math.round(n * 10) / 10));
+}
+
+function positiveSerial(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 }
 
 function questionPtOf(q) {
@@ -50,27 +58,122 @@ function questionPtOf(q) {
   return 0;
 }
 
-const EDIT_INPUT =
-  'w-full rounded-md border border-indigo-200 bg-white px-2 py-1 text-[13px] leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100';
-const EDIT_LABEL =
-  'mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-indigo-500';
+function normalizeMarksText(value) {
+  return String(value ?? '')
+    .replace(/[xX*]/g, '×')
+    .replace(/\s+/g, '')
+    .trim();
+}
 
-function EditField({ label, children, className }) {
-  return (
-    <div className={className}>
-      <span className={EDIT_LABEL}>{label}</span>
-      {children}
-    </div>
+function formatMarksText(value, fmt = formatNumber) {
+  return normalizeMarksText(value).replace(/\d+/g, (digits) =>
+    fmt(Number(digits))
   );
 }
 
-function readAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('read failed'));
-    reader.readAsDataURL(file);
-  });
+function autoCategoryMarksLabel({ count, each, total, style, fmt }) {
+  if (style === 'formula' && count > 0 && each != null) {
+    return `${fmt(count)}×${fmt(each)}=${fmt(total)}`;
+  }
+  return fmt(total);
+}
+
+/** Small inline input used to override the marks shown for a category. */
+function MarksEditor({ value, autoLabel, onChange, className, label, fmt }) {
+  const current = value == null ? autoLabel ?? '' : String(value);
+  const [draft, setDraft] = useState(current);
+
+  useEffect(() => {
+    setDraft(value == null ? autoLabel ?? '' : String(value));
+  }, [value, autoLabel]);
+
+  const commit = () => {
+    const raw = normalizeMarksText(draft);
+    if (!raw) {
+      if (value != null) onChange?.(null);
+      setDraft(autoLabel ?? '');
+      return;
+    }
+    if (formatMarksText(raw, fmt) === autoLabel) {
+      if (value != null) onChange?.(null);
+      setDraft(autoLabel ?? '');
+      return;
+    }
+    setDraft(raw);
+    if (raw !== value) onChange?.(raw);
+  };
+
+  return (
+    <input
+      type="text"
+      aria-label={label}
+      title={label}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === 'Escape') {
+          setDraft(value == null ? autoLabel ?? '' : String(value));
+          e.currentTarget.blur();
+        }
+      }}
+      className={cn(
+        'rounded border border-indigo-200 bg-white px-1 py-0.5 text-center text-[12px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100',
+        className
+      )}
+    />
+  );
+}
+
+/** Small inline input used to override a question or category serial number. */
+function SerialEditor({ value, onChange, className, label }) {
+  const [draft, setDraft] = useState(value == null ? '' : String(value));
+
+  useEffect(() => {
+    setDraft(value == null ? '' : String(value));
+  }, [value]);
+
+  const commit = () => {
+    const text = draft.trim();
+    if (!text) {
+      if (positiveSerial(value) != null) onChange?.(null);
+      return;
+    }
+    const parsed = positiveSerial(text) ?? 1;
+    setDraft(String(parsed));
+    if (parsed !== positiveSerial(value)) onChange?.(parsed);
+  };
+
+  return (
+    <input
+      type="number"
+      min="1"
+      step="1"
+      aria-label={label}
+      title={label}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === 'Escape') {
+          setDraft(value == null ? '' : String(value));
+          e.currentTarget.blur();
+        }
+      }}
+      className={cn(
+        'rounded border border-indigo-200 bg-white px-1 py-0.5 text-center text-[12px] font-semibold text-slate-700 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100',
+        className
+      )}
+    />
+  );
 }
 
 /**
@@ -80,7 +183,7 @@ function readAsDataUrl(file) {
 function withTotals(paper) {
   const questions = (paper.questions || []).map((q, index) => ({
     ...q,
-    number: index + 1,
+    number: positiveSerial(q.serial) ?? index + 1,
   }));
   const total_marks = questions.reduce((sum, q) => sum + (Number(q.marks) || 0), 0);
   const answer_key = questions
@@ -142,16 +245,39 @@ function groupQuestionsByCategory(
 
   const out = [];
   let number = 1;
-  ordered.forEach((group) => {
+  ordered.forEach((group, groupIndex) => {
+    const categoryOverride = group.items.reduce(
+      (found, entry) => found ?? positiveSerial(entry.q.category_serial),
+      null
+    );
+    const categoryNumber = categoryOverride ?? groupIndex + 1;
+    const categoryMarksOverride = group.items.reduce((found, entry) => {
+      if (found != null) return found;
+      const value = textOr(entry.q.category_marks);
+      return value || null;
+    }, null);
+    const marksValues = group.items.map((entry) => Number(entry.q.marks) || 0);
+    const categoryMarkTotal = marksValues.reduce((sum, value) => sum + value, 0);
+    const categoryMarkEach =
+      marksValues.length > 0 &&
+      marksValues.every((value) => value === marksValues[0])
+        ? marksValues[0]
+        : null;
     let groupNumber = 1;
     group.items.forEach((entry, index) => {
+      const serial = positiveSerial(entry.q.serial);
       out.push({
         q: {
           ...entry.q,
-          number: restartNumberingPerCategory ? groupNumber : number,
+          number: serial ?? (restartNumberingPerCategory ? groupNumber : number),
         },
         sourceIndex: entry.sourceIndex,
         groupStart: index === 0,
+        categoryNumber,
+        categoryMarks: categoryMarksOverride,
+        categoryMarkCount: marksValues.length,
+        categoryMarkEach,
+        categoryMarkTotal,
       });
       number += 1;
       groupNumber += 1;
@@ -161,11 +287,22 @@ function groupQuestionsByCategory(
 }
 
 function plainQuestionItems(questions) {
-  return questions.map((q, sourceIndex) => ({
-    q: { ...q, number: q.number ?? sourceIndex + 1 },
-    sourceIndex,
-    groupStart: false,
-  }));
+  let number = 1;
+  return questions.map((q, sourceIndex) => {
+    const serial = positiveSerial(q.serial);
+    const item = {
+      q: { ...q, number: serial ?? number },
+      sourceIndex,
+      groupStart: false,
+      categoryNumber: null,
+      categoryMarks: null,
+      categoryMarkCount: 0,
+      categoryMarkEach: null,
+      categoryMarkTotal: 0,
+    };
+    number += 1;
+    return item;
+  });
 }
 
 function buildAnswerKey(items) {
@@ -250,41 +387,114 @@ function QuestionMarker({ marker }) {
   return <span className="shrink-0 text-[13px] font-semibold text-slate-600">{marker.label}</span>;
 }
 
-function CategoryHeader({ q, layout, texts, editing = false, onDescription }) {
+function CategoryHeader({
+  q,
+  layout,
+  texts,
+  editing = false,
+  onDescription,
+  number,
+  onNumber,
+  categoryMarks,
+  categoryMarkCount,
+  categoryMarkEach,
+  categoryMarkTotal,
+  onMarks,
+}) {
   const { questionPt } = paperFontSizes(layout);
+  const fmt = (value) => formatNumber(value, layout.numberFormat);
   const title = textOr(q.type);
-  const hint = textOr(q.type_description) || categoryHint(q.kind, texts);
-  if (!title && !hint && !editing) return null;
+  const customDescription = q.type_description;
+  const hint =
+    customDescription === undefined || customDescription === null
+      ? categoryHint(q.kind, texts)
+      : textOr(customDescription);
+  const serial = fmt(number ?? 1);
+  const showTitle = layout.showCategoryTitle !== false;
+  const showDescription = layout.showCategoryDescription !== false;
+  const showMarks = layout.showCategoryMarks !== false;
+  const autoMarksLabel = autoCategoryMarksLabel({
+    count: categoryMarkCount ?? 0,
+    each: categoryMarkEach,
+    total: categoryMarkTotal ?? 0,
+    style: layout.categoryMarksStyle,
+    fmt,
+  });
+  const marksLabel = categoryMarks
+    ? formatMarksText(categoryMarks, fmt)
+    : autoMarksLabel;
+
+  const hasHeading = showTitle || showMarks;
+  const hasDescription = showDescription && (editing || !!hint);
+  if (!hasHeading && !hasDescription) return null;
+
   return (
-    <div className="mb-2 border-b border-slate-300 pb-1.5 pt-0.5">
-      {title && (
-        <h4
-          className="font-bold leading-snug text-slate-900"
-          style={{ fontSize: `${Math.round((questionPt + 0.5) * 10) / 10}pt` }}
-        >
-          {title}
-        </h4>
-      )}
-      {editing ? (
-        <div className="mt-1">
-          <span className={EDIT_LABEL}>বিভাগের নির্দেশনা</span>
-          <input
-            className={EDIT_INPUT}
-            value={q.type_description ?? ''}
-            onChange={(e) => onDescription?.(e.target.value)}
-            placeholder={categoryHint(q.kind, texts)}
-          />
+    <div className="mb-2 pb-1.5 pt-0.5">
+      {hasHeading && (
+        <div className="flex items-start justify-between gap-3">
+          {showTitle ? (
+            <h4
+              className="flex min-w-0 flex-1 items-baseline gap-1 font-bold leading-snug text-slate-900"
+              style={{ fontSize: `${Math.round((questionPt + 0.5) * 10) / 10}pt` }}
+            >
+              {editing ? (
+                <SerialEditor
+                  value={number ?? 1}
+                  onChange={onNumber}
+                  label="বিভাগের ক্রমিক নম্বর"
+                  className="w-11 shrink-0 text-[11px]"
+                />
+              ) : (
+                <span className="shrink-0">{serial}.</span>
+              )}
+              {title && <span className="min-w-0">{title}</span>}
+            </h4>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {showMarks &&
+            (editing ? (
+              <MarksEditor
+                value={categoryMarks}
+                autoLabel={autoMarksLabel}
+                fmt={fmt}
+                onChange={onMarks}
+                label="বিভাগের নম্বর"
+                className="mt-0.5 w-24 shrink-0 text-[11px]"
+              />
+            ) : (
+              <span
+                className="mt-0.5 shrink-0 self-start whitespace-nowrap px-0.5 font-semibold leading-none text-slate-600"
+                style={{ fontSize: `${Math.round(questionPt * 0.86 * 10) / 10}pt` }}
+                title={texts.marks}
+                aria-label={`${texts.marks} ${marksLabel}`}
+              >
+                {marksLabel}
+              </span>
+            ))}
         </div>
-      ) : (
-        hint && (
-          <p
-            className="mt-0.5 leading-snug text-slate-500"
-            style={{ fontSize: `${Math.round(questionPt * 0.86 * 10) / 10}pt` }}
-          >
-            {hint}
-          </p>
-        )
       )}
+      {showDescription &&
+        (editing ? (
+          <div className="mt-1">
+            <span className={EDIT_LABEL}>বিভাগের নির্দেশনা</span>
+            <input
+              className={EDIT_INPUT}
+              value={q.type_description ?? ''}
+              onChange={(e) => onDescription?.(e.target.value)}
+              placeholder={categoryHint(q.kind, texts)}
+            />
+          </div>
+        ) : (
+          hint && (
+            <p
+              className="mt-0.5 leading-snug text-slate-500"
+              style={{ fontSize: `${Math.round(questionPt * 0.86 * 10) / 10}pt` }}
+            >
+              {hint}
+            </p>
+          )
+        ))}
     </div>
   );
 }
@@ -422,9 +632,8 @@ function QuestionBlock({
   layout,
   editing,
   showAnswers,
-  onChange,
-  onImage,
-  onAnswerImage,
+  onSerial,
+  onEdit,
   onRemove,
   narrow: forceNarrow,
 }) {
@@ -460,422 +669,164 @@ function QuestionBlock({
         justifyContent: questionAlign === 'center' ? 'center' : 'flex-start',
       }}
     >
-      <QuestionMarker
-        marker={questionMarker(
-          q.number ?? index + 1,
-          layout.questionMarkerStyle,
-          layout.numberFormat
-        )}
-      />
+      {editing ? (
+        <SerialEditor
+          value={q.number ?? index + 1}
+          onChange={onSerial}
+          label="প্রশ্নের ক্রমিক নম্বর"
+          className="mt-0.5 h-6 w-11 shrink-0"
+        />
+      ) : (
+        <QuestionMarker
+          marker={questionMarker(
+            q.number ?? index + 1,
+            layout.questionMarkerStyle,
+            layout.numberFormat
+          )}
+        />
+      )}
       <div
         className={cn('min-w-0', stretch ? 'flex-1' : 'max-w-full')}
         style={{ textAlign: questionTextAlign }}
       >
-        {editing ? (
-          <div className="space-y-2 rounded-lg border border-indigo-100 bg-indigo-50/30 p-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white/70 px-2 py-1.5">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-1">
-                  <span className={EDIT_LABEL}>আকার</span>
-                  <button
-                    type="button"
-                    onClick={() => onChange({ font_pt: clampPt(effectivePt - 0.5) })}
-                    className="grid h-6 w-6 place-items-center rounded border border-indigo-200 bg-white text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
-                    aria-label="এই প্রশ্নের লেখা ছোট করুন"
-                  >
-                    −
-                  </button>
-                  <span className="w-14 text-center text-xs font-semibold text-slate-700">
-                    {bnNum(effectivePt)} pt
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onChange({ font_pt: clampPt(effectivePt + 0.5) })}
-                    className="grid h-6 w-6 place-items-center rounded border border-indigo-200 bg-white text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
-                    aria-label="এই প্রশ্নের লেখা বড় করুন"
-                  >
-                    +
-                  </button>
-                  {ownPt > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onChange({ font_pt: 0 })}
-                      className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50"
-                      title="পুরো প্রশ্নপত্রের আকার ব্যবহার করুন"
-                    >
-                      অটো
-                    </button>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={EDIT_LABEL}>সাজানো</span>
-                  {[
-                    ['প্রশ্ন', 'align'],
-                    ['উত্তর', 'answer_align'],
-                    ['সমাধান', 'description_align'],
-                  ].map(([label, key]) => (
-                    <label
-                      key={key}
-                      className="flex items-center gap-1 text-[10px] font-medium text-slate-600"
-                    >
-                      <span>{label}</span>
-                      <select
-                        value={q[key] || ''}
-                        onChange={(e) => onChange({ [key]: e.target.value })}
-                        className="rounded border border-indigo-200 bg-white px-1 py-0.5 text-[10px] text-slate-700 outline-none focus:border-indigo-400"
-                      >
-                        {PER_QUESTION_ALIGNS.map((option) => (
-                          <option key={option.value || 'auto'} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              {onRemove &&
-                (confirmRemove ? (
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-[10px] font-medium text-rose-600">
-                      সরিয়ে ফেলবেন?
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onRemove}
-                      className="rounded-md border border-rose-300 bg-rose-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-rose-700"
-                    >
-                      হ্যাঁ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRemove(false)}
-                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      বাতিল
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRemove(true)}
-                    className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50"
-                  >
-                    <Icon name="trash" className="h-3.5 w-3.5" />
-                    প্রশ্ন সরান
-                  </button>
-                ))}
-            </div>
-
-            <EditField label="প্রশ্নের লেখা · মার্কডাউন">
-              <MarkdownEditor
-                rows={3}
-                value={q.text || ''}
-                onChange={(v) => onChange({ text: v })}
-                dir={dir}
-                align={questionTextAlign}
-                placeholder="প্রশ্নের লেখা"
-              />
-            </EditField>
-
-            <div className="grid gap-2 sm:grid-cols-[1fr_6rem]">
-              <EditField label="গণিত · LaTeX">
-                <input
-                  dir="ltr"
-                  className={EDIT_INPUT}
-                  value={q.math || ''}
-                  onChange={(e) => onChange({ math: e.target.value })}
-                  placeholder="ঐচ্ছিক"
-                />
-              </EditField>
-              <EditField label="নম্বর">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  className={EDIT_INPUT}
-                  value={q.marks ?? 1}
-                  onChange={(e) => {
-                    const value = Number(e.target.value);
-                    onChange({
-                      marks: Number.isFinite(value) && value >= 0 ? value : 0,
-                    });
-                  }}
-                />
-              </EditField>
-            </div>
-
-            <div>
-              <span className={EDIT_LABEL}>প্রশ্নের চিত্র</span>
-              {q.image_url ? (
-                <div className="flex flex-wrap items-start gap-2">
-                  <img
-                    src={q.image_url}
-                    alt="প্রশ্নের চিত্র"
-                    className="max-h-28 rounded object-contain"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    <label className="cursor-pointer rounded-md border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
-                      প্রশ্নের চিত্র বদলান
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/gif,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (file) onImage(file);
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => onChange({ image_url: null })}
-                      className="rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                    >
-                      প্রশ্নের চিত্র সরান
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-indigo-200 bg-white px-3 py-2 text-xs text-indigo-600 hover:bg-indigo-50">
-                  প্রশ্নের চিত্র যোগ করুন
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/gif,image/webp"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) onImage(file);
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-
-            {q.kind === 'mcq' && Array.isArray(q.options) && (
-              <div className="space-y-1">
-                <span className={EDIT_LABEL}>বিকল্প · সঠিকটি বাছুন</span>
-                {q.options.map((option, i) => {
-                  const correct = Number(q.correct_option) === i + 1;
-                  return (
-                    <label
-                      key={i}
-                      className={cn(
-                        'flex items-center gap-2 rounded-md border bg-white px-2 py-1',
-                        correct
-                          ? 'border-emerald-300 ring-1 ring-emerald-100'
-                          : 'border-slate-200'
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        checked={correct}
-                        onChange={() => onChange({ correct_option: i + 1 })}
-                        className="h-3.5 w-3.5 accent-emerald-600"
-                      />
-                      <span className="w-5 shrink-0 text-center text-xs font-semibold text-slate-500">
-                        {optionMarker(i, layout.markerStyle, layout.numberFormat).label}
-                      </span>
-                      <input
-                        dir={dir}
-                        className={cn(EDIT_INPUT, 'border-0 px-1 py-0.5 focus:ring-0')}
-                        value={option}
-                        onChange={(e) => {
-                          const options = [...q.options];
-                          options[i] = e.target.value;
-                          onChange({ options });
-                        }}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
+        {editing && (
+          <div className="mb-1 flex flex-wrap items-center justify-end gap-1 print:hidden">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-1 text-[10px] font-medium text-indigo-700 hover:bg-indigo-50"
+              >
+                <Icon name="pencil" className="h-3.5 w-3.5" />
+                সম্পাদনা
+              </button>
             )}
-
-            {q.kind === 'true_false' && (
-              <EditField label="সঠিক উত্তর">
-                <select
-                  className={EDIT_INPUT}
-                  value={String(q.answer) === 'false' ? 'false' : 'true'}
-                  onChange={(e) => onChange({ answer: e.target.value })}
+            {onRemove &&
+              (confirmRemove ? (
+                <span className="inline-flex items-center gap-1">
+                  <span className="text-[10px] font-medium text-rose-600">
+                    সরিয়ে ফেলবেন?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onRemove}
+                    className="rounded-md border border-rose-300 bg-rose-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-rose-700"
+                  >
+                    হ্যাঁ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemove(false)}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    বাতিল
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmRemove(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-white px-2 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50"
                 >
-                  <option value="true">সত্য</option>
-                  <option value="false">মিথ্যা</option>
-                </select>
-              </EditField>
-            )}
-
-            {q.kind !== 'mcq' && q.kind !== 'true_false' && (
-              <EditField label="আদর্শ উত্তর">
-                <MarkdownEditor
-                  rows={2}
-                  value={q.answer ?? ''}
-                  onChange={(v) => onChange({ answer: v })}
-                  dir={dir}
-                  align={answerTextAlign}
-                  placeholder="ঐচ্ছিক"
-                />
-              </EditField>
-            )}
-
-            <div>
-              <span className={EDIT_LABEL}>উত্তরের চিত্র</span>
-              {q.answer_image_url ? (
-                <div className="flex flex-wrap items-start gap-2">
-                  <img
-                    src={q.answer_image_url}
-                    alt="উত্তরের চিত্র"
-                    className="max-h-28 rounded object-contain"
-                  />
-                  <div className="flex flex-wrap gap-1">
-                    <label className="cursor-pointer rounded-md border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
-                      উত্তরের চিত্র বদলান
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/gif,image/webp"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (file) onAnswerImage(file);
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => onChange({ answer_image_url: null })}
-                      className="rounded-md border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                    >
-                      উত্তরের চিত্র সরান
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-indigo-200 bg-white px-3 py-2 text-xs text-indigo-600 hover:bg-indigo-50">
-                  উত্তরের চিত্র যোগ করুন
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/gif,image/webp"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) onAnswerImage(file);
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-
-            <EditField label="ব্যাখ্যা / সমাধান">
-              <MarkdownEditor
-                rows={2}
-                value={q.description ?? ''}
-                onChange={(v) => onChange({ description: v })}
-                dir={dir}
-                align={solutionTextAlign}
-                placeholder="ঐচ্ছিক"
-              />
-            </EditField>
+                  <Icon name="trash" className="h-3.5 w-3.5" />
+                  প্রশ্ন সরান
+                </button>
+              ))}
           </div>
-        ) : (
-          <>
-            {q.text && (
-              <Markdown
-                dir={dir}
-                style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
-                className={cn(
-                  'leading-relaxed text-slate-800',
-                  dir === 'rtl' ? 'rtl-text' : 'ltr-text'
-                )}
-              >
-                {q.text}
-              </Markdown>
-            )}
-            {q.math && (
-              <MathTex
-                tex={q.math}
-                display
-                style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
-                className="mt-1 text-slate-700"
-              />
-            )}
-            {q.image_url && (
-              <img
-                src={q.image_url}
-                alt="প্রশ্নের চিত্র"
-                className="mt-2 max-h-52 rounded object-contain"
-              />
-            )}
+        )}
 
-            {q.options && q.options.length > 0 && (
-              <ol
-                className={cn(
-                  'mt-1.5 grid gap-1 text-slate-700',
-                  narrow ? 'grid-cols-1' : 'grid-cols-2'
-                )}
-                style={{ fontSize: `${optionPt}pt` }}
-              >
-                {q.options.map((opt, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <OptionMarker
-                      marker={optionMarker(i, layout.markerStyle, layout.numberFormat)}
-                    />
-                    <Markdown
-                      inline
-                      dir={dir}
-                      style={{ fontSize: `${optionPt}pt`, textAlign: questionTextAlign }}
-                      className="text-slate-700"
-                    >
-                      {opt}
-                    </Markdown>
-                  </li>
-                ))}
-              </ol>
+        {q.text && (
+          <Markdown
+            dir={dir}
+            style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
+            className={cn(
+              'leading-relaxed text-slate-800',
+              dir === 'rtl' ? 'rtl-text' : 'ltr-text'
             )}
+          >
+            {q.text}
+          </Markdown>
+        )}
+        {q.math && (
+          <MathTex
+            tex={q.math}
+            display
+            style={{ fontSize: `${effectivePt}pt`, textAlign: questionTextAlign }}
+            className="mt-1 text-slate-700"
+          />
+        )}
+        {q.image_url && (
+          <img
+            src={q.image_url}
+            alt="প্রশ্নের চিত্র"
+            className="mt-2 max-h-52 rounded object-contain"
+          />
+        )}
 
-            {showAnswers && q.answer != null && q.kind !== 'mcq' && (
-              <div
-                className="mt-1 font-medium text-emerald-700"
-                style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
-              >
-                {texts.answer}:{' '}
+        {q.options && q.options.length > 0 && (
+          <ol
+            className={cn(
+              'mt-1.5 grid gap-1 text-slate-700',
+              narrow ? 'grid-cols-1' : 'grid-cols-2'
+            )}
+            style={{ fontSize: `${optionPt}pt` }}
+          >
+            {q.options.map((opt, i) => (
+              <li key={i} className="flex items-start gap-1.5">
+                <OptionMarker
+                  marker={optionMarker(i, layout.markerStyle, layout.numberFormat)}
+                />
                 <Markdown
                   inline
                   dir={dir}
-                  style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
-                  className="font-medium text-emerald-700"
+                  style={{ fontSize: `${optionPt}pt`, textAlign: questionTextAlign }}
+                  className="text-slate-700"
                 >
-                  {String(q.answer)}
+                  {opt}
                 </Markdown>
-              </div>
-            )}
-            {showAnswers && q.answer_image_url && (
-              <div className="mt-1" style={{ textAlign: answerTextAlign }}>
-                <img
-                  src={q.answer_image_url}
-                  alt="উত্তরের চিত্র"
-                  className="max-h-44 rounded object-contain"
-                />
-              </div>
-            )}
-            {showAnswers && q.description && (
-              <Markdown
-                dir={dir}
-                style={{ fontSize: `${smallPt}pt`, textAlign: solutionTextAlign }}
-                className="mt-1 text-slate-500"
-              >
-                {q.description}
-              </Markdown>
-            )}
-          </>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {showAnswers && q.answer != null && q.kind !== 'mcq' && (
+          <div
+            className="mt-1 font-medium text-emerald-700"
+            style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
+          >
+            {texts.answer}:{' '}
+            <Markdown
+              inline
+              dir={dir}
+              style={{ fontSize: `${smallPt}pt`, textAlign: answerTextAlign }}
+              className="font-medium text-emerald-700"
+            >
+              {String(q.answer)}
+            </Markdown>
+          </div>
+        )}
+        {showAnswers && q.answer_image_url && (
+          <div className="mt-1" style={{ textAlign: answerTextAlign }}>
+            <img
+              src={q.answer_image_url}
+              alt="উত্তরের চিত্র"
+              className="max-h-44 rounded object-contain"
+            />
+          </div>
+        )}
+        {showAnswers && q.description && (
+          <Markdown
+            dir={dir}
+            style={{ fontSize: `${smallPt}pt`, textAlign: solutionTextAlign }}
+            className="mt-1 text-slate-500"
+          >
+            {q.description}
+          </Markdown>
         )}
       </div>
       {showMarks && (
         <span
-          className="shrink-0 self-start whitespace-nowrap rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold leading-none text-slate-600"
+          className="shrink-0 self-start whitespace-nowrap px-0.5 font-semibold leading-none text-slate-600"
           style={{ fontSize: `${smallPt}pt` }}
           title={texts.marks}
           aria-label={`${texts.marks} ${marksLabel}`}
@@ -886,7 +837,6 @@ function QuestionBlock({
     </div>
   );
 }
-
 function AnswerKeyBlock({ entries: answerKey, layout, fmt, grouped = false }) {
   const entries = answerKey || [];
   if (!entries.length) return null;
@@ -1010,6 +960,135 @@ function PageWatermark({ watermark, logo, image, textScale = 1 }) {
   );
 }
 
+function MarginGuides({ dims, margin, bodyMargin, onChange }) {
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef(null);
+
+  if (!onChange) return null;
+
+  const begin = (kind, side) => (event) => {
+    if (event.button != null && event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const page = event.currentTarget.closest('[data-paper-page]');
+    if (!page) return;
+    const rect = page.getBoundingClientRect();
+    if (!rect.width) return;
+    const mmPerPx = dims.width / rect.width;
+    startRef.current = {
+      kind,
+      side,
+      startX: event.clientX,
+      margin,
+      bodyMargin,
+      mmPerPx,
+    };
+    setDragging(true);
+
+    const move = (ev) => {
+      const start = startRef.current;
+      if (!start) return;
+      const forward = (ev.clientX - start.startX) * start.mmPerPx;
+      const delta = start.side === 'left' ? forward : -forward;
+      if (start.kind === 'page') {
+        onChange({ margin: clampMm(start.margin + delta) });
+      } else {
+        onChange({ bodyMargin: clampMm(start.bodyMargin + delta) });
+      }
+    };
+    const finish = () => {
+      startRef.current = null;
+      setDragging(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
+
+  const bodyOffset = margin + bodyMargin;
+  const handleClass =
+    'pointer-events-auto absolute h-20 w-5 touch-none cursor-ew-resize rounded-full border border-white/80 bg-white/90 shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300';
+  const bodyHandleClass =
+    'pointer-events-auto absolute bottom-2 h-20 w-5 touch-none cursor-ew-resize rounded-full border border-white/80 bg-white/90 shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300';
+  const grip = (
+    <span className="mx-auto flex h-full w-full flex-col items-center justify-center gap-0.5">
+      <span className="h-0.5 w-2 rounded-full bg-slate-400" />
+      <span className="h-0.5 w-2 rounded-full bg-slate-400" />
+      <span className="h-0.5 w-2 rounded-full bg-slate-400" />
+    </span>
+  );
+
+  return (
+    <div
+      className={cn(
+        'pointer-events-none absolute inset-0 z-20 print:hidden',
+        dragging && 'select-none'
+      )}
+    >
+      <div
+        className="absolute inset-y-0 border-l border-dashed border-indigo-400/70"
+        style={{ left: `${margin}mm` }}
+      />
+      <div
+        className="absolute inset-y-0 border-r border-dashed border-indigo-400/70"
+        style={{ right: `${margin}mm` }}
+      />
+      <div
+        className="absolute inset-y-0 border-l border-dashed border-emerald-400/80"
+        style={{ left: `${bodyOffset}mm` }}
+      />
+      <div
+        className="absolute inset-y-0 border-r border-dashed border-emerald-400/80"
+        style={{ right: `${bodyOffset}mm` }}
+      />
+
+      <button
+        type="button"
+        aria-label="পৃষ্ঠার বাম মার্জিন টেনে বদলান"
+        title="পৃষ্ঠার মার্জিন"
+        onPointerDown={begin('page', 'left')}
+        className={cn(handleClass, 'top-2 -translate-x-1/2')}
+        style={{ left: `${margin}mm` }}
+      >
+        {grip}
+      </button>
+      <button
+        type="button"
+        aria-label="পৃষ্ঠার ডান মার্জিন টেনে বদলান"
+        title="পৃষ্ঠার মার্জিন"
+        onPointerDown={begin('page', 'right')}
+        className={cn(handleClass, 'top-2 translate-x-1/2')}
+        style={{ right: `${margin}mm` }}
+      >
+        {grip}
+      </button>
+      <button
+        type="button"
+        aria-label="মূল অংশের বাম মার্জিন টেনে বদলান"
+        title="মূল অংশের মার্জিন"
+        onPointerDown={begin('body', 'left')}
+        className={cn(bodyHandleClass, '-translate-x-1/2')}
+        style={{ left: `${bodyOffset}mm` }}
+      >
+        {grip}
+      </button>
+      <button
+        type="button"
+        aria-label="মূল অংশের ডান মার্জিন টেনে বদলান"
+        title="মূল অংশের মার্জিন"
+        onPointerDown={begin('body', 'right')}
+        className={cn(bodyHandleClass, 'translate-x-1/2')}
+        style={{ right: `${bodyOffset}mm` }}
+      >
+        {grip}
+      </button>
+    </div>
+  );
+}
+
 export function PaperView({ paper, ...props }) {
   if (!paper) return null;
   return <PaperContent paper={paper} {...props} />;
@@ -1021,6 +1100,7 @@ function PaperContent({
   backLabel = 'ফিরে যান',
   layout = DEFAULT_LAYOUT,
   onChange,
+  onLayoutChange,
 }) {
   const toast = useToast();
   const [paper, setPaper] = useState(initialPaper);
@@ -1034,6 +1114,7 @@ function PaperContent({
   const editedTypesRef = useRef(new Map());
   const [syncToBank, setSyncToBank] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [questionEditor, setQuestionEditor] = useState(null);
 
   useEffect(() => {
     setPaper(initialPaper);
@@ -1042,6 +1123,7 @@ function PaperContent({
     editedFieldsRef.current = new Map();
     editedTypesRef.current = new Map();
     setSaveState('idle');
+    setQuestionEditor(null);
     // Only reload when a different paper arrives.
   }, [initialPaper?.id, initialPaper?.generated_at]);
 
@@ -1062,6 +1144,9 @@ function PaperContent({
             'image_url',
             'answer_image_url',
             'number',
+            'serial',
+            'category_serial',
+            'category_marks',
             'id',
             'kind',
             'type',
@@ -1225,32 +1310,6 @@ function PaperContent({
       return withTotals({ ...prev, questions });
     });
 
-  const patchImage = async (index, file) => {
-    if (file.size > MAX_IMAGE) {
-      toast.error('ছবিটি ৫ মেগাবাইট বা তার কম হতে হবে');
-      return;
-    }
-    try {
-      const image_url = await readAsDataUrl(file);
-      patchQuestion(index, { image_url });
-    } catch {
-      toast.error('ছবি পড়া যায়নি');
-    }
-  };
-
-  const patchAnswerImage = async (index, file) => {
-    if (file.size > MAX_IMAGE) {
-      toast.error('ছবিটি ৫ মেগাবাইট বা তার কম হতে হবে');
-      return;
-    }
-    try {
-      const answer_image_url = await readAsDataUrl(file);
-      patchQuestion(index, { answer_image_url });
-    } catch {
-      toast.error('ছবি পড়া যায়নি');
-    }
-  };
-
   const insertQuestions = (items) => {
     if (!items || !items.length) {
       setAddOpen(false);
@@ -1290,6 +1349,32 @@ function PaperContent({
       };
     });
 
+  const patchCategoryNumber = (q, value) =>
+    patch((prev) => {
+      const key = categoryKey(q);
+      return {
+        ...prev,
+        questions: (prev.questions || []).map((question) =>
+          categoryKey(question) === key
+            ? { ...question, category_serial: value }
+            : question
+        ),
+      };
+    });
+
+  const patchCategoryMarks = (q, value) =>
+    patch((prev) => {
+      const key = categoryKey(q);
+      return {
+        ...prev,
+        questions: (prev.questions || []).map((question) =>
+          categoryKey(question) === key
+            ? { ...question, category_marks: value }
+            : question
+        ),
+      };
+    });
+
   const finishEditing = async () => {
     await saveNow();
     setEditing(false);
@@ -1320,11 +1405,30 @@ function PaperContent({
     : plainQuestionItems(rawQuestions);
   const viewAnswerKey = buildAnswerKey(viewItems);
   const dims = pageDimensions(l);
-  const margin = Math.min(40, Math.max(5, Number(l.margin) || 14));
-  const contentWidth = dims.width - margin * 2;
+  const margin =
+    l.margin === '' || l.margin == null
+      ? DEFAULT_LAYOUT.margin
+      : clampMm(l.margin);
+  const contentWidth = Math.max(20, dims.width - margin * 2);
+  const requestedBodyMargin =
+    l.bodyMargin === '' || l.bodyMargin == null
+      ? DEFAULT_LAYOUT.bodyMargin
+      : clampMm(l.bodyMargin);
+  const bodyMargin = Math.min(
+    requestedBodyMargin,
+    Math.max(
+      0,
+      Math.min(
+        (contentWidth - 20) / 2,
+        (dims.height - margin * 2 - 30) / 2
+      )
+    )
+  );
+  const bodyWidth = Math.max(10, contentWidth - bodyMargin * 2);
   const twoCols = l.columns === 2;
-  const colWidth = twoCols ? (contentWidth - COLUMN_GAP_MM) / 2 : contentWidth;
+  const colWidth = twoCols ? (bodyWidth - COLUMN_GAP_MM) / 2 : bodyWidth;
   const copyWidth = (contentWidth - COPY_GAP_MM) / 2;
+  const copyBodyWidth = Math.max(10, copyWidth - bodyMargin * 2);
   const twoUpCandidate = l.orientation === 'landscape' && !!l.twoUp && !editing;
   const pageName = PAGE_SIZES[l.pageSize]?.label || 'A4';
   const orientationName = l.orientation === 'landscape' ? 'আড়াআড়ি' : 'খাড়া';
@@ -1380,7 +1484,8 @@ function PaperContent({
 
     const compute = () => {
       if (!alive) return;
-      const contentHeight = (dims.height - margin * 2) * MM_TO_PX - PAGE_SLACK_PX;
+      const contentHeight =
+        (dims.height - margin * 2 - bodyMargin * 2) * MM_TO_PX - PAGE_SLACK_PX;
       const normal = measure('[data-measure-root="normal"]');
       const normalPages = normal
         ? paginateQuestions(normal.heights, {
@@ -1437,12 +1542,15 @@ function PaperContent({
     dims.width,
     dims.height,
     margin,
+    bodyMargin,
+    bodyWidth,
     twoCols,
     headerShown,
     answerShown,
     editing,
     twoUpCandidate,
     copyWidth,
+    copyBodyWidth,
   ]);
 
   const headerProps = {
@@ -1460,26 +1568,37 @@ function PaperContent({
     layout: l,
     editing,
     showAnswers: answersVisible,
-    onChange: (changes) => patchQuestion(item.sourceIndex, changes),
-    onImage: (file) => patchImage(item.sourceIndex, file),
-    onAnswerImage: (file) => patchAnswerImage(item.sourceIndex, file),
+    onSerial: (value) => patchQuestion(item.sourceIndex, { serial: value }),
+    onEdit: () =>
+      setQuestionEditor({
+        sourceIndex: item.sourceIndex,
+        number: item.q.number,
+      }),
     onRemove: () => removeQuestion(item.sourceIndex),
   });
   const copyQuestionProps = (item, index) => ({
     ...questionProps(item, index),
     narrow: true,
   });
+  const renderCategoryHeader = (item) => (
+    <CategoryHeader
+      q={item.q}
+      layout={l}
+      texts={texts}
+      editing={editing}
+      number={item.categoryNumber}
+      onNumber={(value) => patchCategoryNumber(item.q, value)}
+      categoryMarks={item.categoryMarks}
+      categoryMarkCount={item.categoryMarkCount}
+      categoryMarkEach={item.categoryMarkEach}
+      categoryMarkTotal={item.categoryMarkTotal}
+      onMarks={(value) => patchCategoryMarks(item.q, value)}
+      onDescription={(value) => patchCategoryDescription(item.q, value)}
+    />
+  );
   const renderPaperItem = (item, index, props, keyPrefix) => (
     <div key={`${keyPrefix}-${item.q.id ?? index}`} style={questionGapStyle}>
-      {item.groupStart && (
-        <CategoryHeader
-          q={item.q}
-          layout={l}
-          texts={texts}
-          editing={editing}
-          onDescription={(value) => patchCategoryDescription(item.q, value)}
-        />
-      )}
+      {item.groupStart && renderCategoryHeader(item)}
       <QuestionBlock {...props} />
     </div>
   );
@@ -1512,17 +1631,7 @@ function PaperContent({
               data-measure="q"
               style={{ width: `${colWidth}mm`, ...questionGapStyle }}
             >
-              {item.groupStart && (
-                <CategoryHeader
-                  q={item.q}
-                  layout={l}
-                  texts={texts}
-                  editing={editing}
-                  onDescription={(value) =>
-                    patchCategoryDescription(item.q, value)
-                  }
-                />
-              )}
+              {item.groupStart && renderCategoryHeader(item)}
               <QuestionBlock {...questionProps(item, index)} />
             </div>
           ))}
@@ -1549,19 +1658,9 @@ function PaperContent({
               <div
                 key={`m2-${item.q.id ?? index}`}
                 data-measure="q"
-                style={{ width: `${copyWidth}mm`, ...questionGapStyle }}
+                style={{ width: `${copyBodyWidth}mm`, ...questionGapStyle }}
               >
-                {item.groupStart && (
-                  <CategoryHeader
-                  q={item.q}
-                  layout={l}
-                  texts={texts}
-                  editing={editing}
-                  onDescription={(value) =>
-                    patchCategoryDescription(item.q, value)
-                  }
-                />
-                )}
+                {item.groupStart && renderCategoryHeader(item)}
                 <QuestionBlock {...copyQuestionProps(item, index)} />
               </div>
             ))}
@@ -1661,9 +1760,11 @@ function PaperContent({
 
       {editing && (
         <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 print:hidden">
-          প্রিভিউতে সরাসরি সম্পাদনা করুন — পরিবর্তনগুলো স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়।
-          “প্রশ্নব্যাংকেও হালনাগাদ করুন” চালু থাকলে সম্পাদিত প্রশ্ন মূল প্রশ্নব্যাংকেও
-          সংরক্ষিত হবে; বন্ধ থাকলে শুধু এই প্রশ্নপত্রে পরিবর্তন থাকবে।
+          প্রিভিউতে সরাসরি সম্পাদনা করুন — প্রতিটি প্রশ্নের “সম্পাদনা” চাপলে
+          পপ-আপে বিস্তারিত বদলানো যাবে, আর ক্রমিক নম্বর ইনলাইনেই লেখা যাবে।
+          পরিবর্তনগুলো স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়। “প্রশ্নব্যাংকেও হালনাগাদ করুন”
+          চালু থাকলে সম্পাদিত প্রশ্ন মূল প্রশ্নব্যাংকেও সংরক্ষিত হবে; বন্ধ থাকলে
+          শুধু এই প্রশ্নপত্রে পরিবর্তন থাকবে।
         </p>
       )}
 
@@ -1672,133 +1773,150 @@ function PaperContent({
           {pages.map((page, pageIndex) => (
             <section
               key={pageIndex}
+              data-paper-page
               className={cn(
-                'paper-sheet paper-page relative mx-auto flex flex-col overflow-hidden bg-white text-slate-900 shadow-xl ring-1 ring-slate-200 print:mx-0 print:shadow-none print:ring-0',
+                'paper-sheet paper-page relative mx-auto overflow-hidden bg-white text-slate-900 shadow-xl ring-1 ring-slate-200 print:mx-0 print:shadow-none print:ring-0',
                 pageIndex < pages.length - 1 && 'break-after-page'
               )}
               style={{
                 width: `${dims.width}mm`,
                 height: `${dims.height}mm`,
-                padding: `${margin}mm`,
               }}
             >
-              {twoUpView ? (
-                <div
-                  className="relative z-10 flex min-h-0 flex-1"
-                  style={{ columnGap: `${COPY_GAP_MM}mm` }}
-                >
-                  {[0, 1].map((copyIndex) => (
-                    <div
-                      key={copyIndex}
-                      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-                    >
-                      <PageWatermark
-                        watermark={l.watermark}
-                        logo={watermarkLogo}
-                        image={watermarkImage}
-                        textScale={copyWidth / contentWidth}
-                      />
+              <PageWatermark
+                watermark={l.watermark}
+                logo={watermarkLogo}
+                image={watermarkImage}
+              />
 
-                      {page.header && (
-                        <div className="relative z-10 shrink-0 pb-4">
-                          <PaperHeader {...headerProps} />
+              <div
+                className="relative z-10 flex h-full min-h-0 flex-col"
+                style={{ padding: `${margin}mm` }}
+              >
+                {twoUpView ? (
+                  <div
+                    className="relative flex min-h-0 flex-1"
+                    style={{ columnGap: `${COPY_GAP_MM}mm` }}
+                  >
+                    {[0, 1].map((copyIndex) => (
+                      <div
+                        key={copyIndex}
+                        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+                      >
+                        {page.header && (
+                          <div className="relative z-10 shrink-0 pb-4">
+                            <PaperHeader {...headerProps} />
+                          </div>
+                        )}
+
+                        <div
+                          className="relative z-10 min-h-0 flex-1"
+                          style={{ padding: `${bodyMargin}mm` }}
+                        >
+                          {(page.questions || []).map((questionIndex) => {
+                            const item = viewItems[questionIndex];
+                            if (!item) return null;
+                            return renderPaperItem(
+                              item,
+                              questionIndex,
+                              copyQuestionProps(item, questionIndex),
+                              `copy-${copyIndex}`
+                            );
+                          })}
                         </div>
-                      )}
 
-                      <div className="relative z-10 min-h-0 flex-1">
+                        {l.showPageNumbers !== false && (
+                          <span
+                            className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                            style={{ bottom: '2mm' }}
+                          >
+                            {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    {page.header && (
+                      <div className="relative z-10 shrink-0 pb-4">
+                        <PaperHeader {...headerProps} />
+                      </div>
+                    )}
+
+                    {page.answerKey ? (
+                      <div
+                        className="relative z-10 min-h-0 flex-1"
+                        style={{ padding: `${bodyMargin}mm` }}
+                      >
+                        <AnswerKeyBlock
+                          entries={viewAnswerKey}
+                          layout={l}
+                          fmt={fmt}
+                          grouped={restartNumbering}
+                        />
+                      </div>
+                    ) : twoCols ? (
+                      <div
+                        className="relative z-10 grid min-h-0 flex-1"
+                        style={{
+                          gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
+                          columnGap: `${COLUMN_GAP_MM}mm`,
+                          padding: `${bodyMargin}mm`,
+                        }}
+                      >
+                        {(page.columns || []).map((column, columnIndex) => (
+                          <div key={columnIndex} className="min-w-0">
+                            {column.map((questionIndex) => {
+                              const item = viewItems[questionIndex];
+                              if (!item) return null;
+                              return renderPaperItem(
+                                item,
+                                questionIndex,
+                                questionProps(item, questionIndex),
+                                `col-${columnIndex}`
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div
+                        className="relative z-10 min-h-0 flex-1"
+                        style={{ padding: `${bodyMargin}mm` }}
+                      >
                         {(page.questions || []).map((questionIndex) => {
                           const item = viewItems[questionIndex];
                           if (!item) return null;
                           return renderPaperItem(
                             item,
                             questionIndex,
-                            copyQuestionProps(item, questionIndex),
-                            `copy-${copyIndex}`
+                            questionProps(item, questionIndex),
+                            'page'
                           );
                         })}
                       </div>
+                    )}
 
-                      {l.showPageNumbers !== false && (
-                        <span
-                          className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
-                          style={{ bottom: '2mm' }}
-                        >
-                          {fmt(pageIndex + 1)} / {fmt(pages.length)}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <PageWatermark
-                    watermark={l.watermark}
-                    logo={watermarkLogo}
-                    image={watermarkImage}
-                  />
+                    {l.showPageNumbers !== false && (
+                      <span
+                        className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
+                        style={{ bottom: '2mm' }}
+                      >
+                        {fmt(pageIndex + 1)} / {fmt(pages.length)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
 
-                  {page.header && (
-                    <div className="relative z-10 shrink-0 pb-4">
-                      <PaperHeader {...headerProps} />
-                    </div>
-                  )}
-
-                  {page.answerKey ? (
-                    <div className="relative z-10 min-h-0 flex-1">
-                      <AnswerKeyBlock
-                        entries={viewAnswerKey}
-                        layout={l}
-                        fmt={fmt}
-                        grouped={restartNumbering}
-                      />
-                    </div>
-                  ) : twoCols ? (
-                    <div
-                      className="relative z-10 grid min-h-0 flex-1"
-                      style={{
-                        gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
-                        columnGap: `${COLUMN_GAP_MM}mm`,
-                      }}
-                    >
-                      {(page.columns || []).map((column, columnIndex) => (
-                        <div key={columnIndex} className="min-w-0">
-                          {column.map((questionIndex) => {
-                            const item = viewItems[questionIndex];
-                            if (!item) return null;
-                            return renderPaperItem(
-                              item,
-                              questionIndex,
-                              questionProps(item, questionIndex),
-                              `col-${columnIndex}`
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="relative z-10 min-h-0 flex-1">
-                      {(page.questions || []).map((questionIndex) => {
-                        const item = viewItems[questionIndex];
-                        if (!item) return null;
-                        return renderPaperItem(
-                          item,
-                          questionIndex,
-                          questionProps(item, questionIndex),
-                          'page'
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {l.showPageNumbers !== false && (
-                    <span
-                      className="absolute left-0 right-0 z-10 text-center text-[10px] text-slate-400"
-                      style={{ bottom: '2mm' }}
-                    >
-                      {fmt(pageIndex + 1)} / {fmt(pages.length)}
-                    </span>
-                  )}
-                </>
+              {l.showMarginGuides !== false && onLayoutChange && (
+                <MarginGuides
+                  dims={dims}
+                  margin={margin}
+                  bodyMargin={bodyMargin}
+                  onChange={onLayoutChange}
+                />
               )}
             </section>
           ))}
@@ -1813,6 +1931,25 @@ function PaperContent({
           onAdd={insertQuestions}
         />
       )}
+
+      {questionEditor &&
+        (() => {
+          const question = (paper.questions || [])[questionEditor.sourceIndex];
+          if (!question) return null;
+          return (
+            <PaperQuestionEditor
+              key={`${questionEditor.sourceIndex}-${questionEditor.number}`}
+              question={question}
+              number={questionEditor.number}
+              layout={l}
+              onClose={() => setQuestionEditor(null)}
+              onSave={(changes) => {
+                patchQuestion(questionEditor.sourceIndex, changes);
+                setQuestionEditor(null);
+              }}
+            />
+          );
+        })()}
     </div>
   );
 }
