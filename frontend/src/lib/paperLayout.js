@@ -232,6 +232,8 @@ export const DEFAULT_LAYOUT = {
   twoUp: false,
   margin: 14,
   bodyMargin: 0,
+  bodyMarginX: 0,
+  bodyMarginY: 0,
   showMarginGuides: true,
   questionFontPt: 10,
   headerFontPt: 10.5,
@@ -272,6 +274,25 @@ export const DEFAULT_LAYOUT = {
     textSize: 96,
   },
 };
+
+export function paperBodyMargins(layout = DEFAULT_LAYOUT) {
+  const source = layout && typeof layout === 'object' ? layout : {};
+  const clamp = (v, fallback = 0) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(60, Math.max(0, Math.round(n * 10) / 10));
+  };
+  const legacy = source.bodyMargin;
+  const hasLegacy = legacy !== undefined && legacy !== null && legacy !== '';
+  const legacyVal = hasLegacy ? clamp(legacy, 0) : 0;
+  const x = source.bodyMarginX === '' || source.bodyMarginX == null
+    ? (hasLegacy ? legacyVal : 0)
+    : clamp(source.bodyMarginX, 0);
+  const y = source.bodyMarginY === '' || source.bodyMarginY == null
+    ? (hasLegacy ? legacyVal : 0)
+    : clamp(source.bodyMarginY, 0);
+  return { x, y };
+}
 
 export function paperFontSizes(layout = DEFAULT_LAYOUT) {
   const source = layout && typeof layout === 'object' ? layout : {};

@@ -11,6 +11,7 @@ import {
   optionMarker,
   pageDimensions,
   paginateQuestions,
+  paperBodyMargins,
   paperFontSizes,
   paperTexts,
   questionMarker,
@@ -47,6 +48,19 @@ function positiveSerial(value) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 }
+
+function boolOrNull(value) {
+  if (value === true) return true;
+  if (value === false) return false;
+  return null;
+}
+
+function resolveVisibility(override, globalDefault) {
+  if (override === true) return true;
+  if (override === false) return false;
+  return !!globalDefault;
+}
+
 
 function questionPtOf(q) {
   const pt = Number(q?.font_pt);
@@ -400,6 +414,11 @@ function CategoryHeader({
   categoryMarkEach,
   categoryMarkTotal,
   onMarks,
+  onToggleNumber,
+  onToggleTitle,
+  onToggleDescription,
+  onToggleMarks,
+  onResetVisibility,
 }) {
   const { questionPt } = paperFontSizes(layout);
   const fmt = (value) => formatNumber(value, layout.numberFormat);
@@ -410,9 +429,14 @@ function CategoryHeader({
       ? categoryHint(q.kind, texts)
       : textOr(customDescription);
   const serial = fmt(number ?? 1);
-  const showTitle = layout.showCategoryTitle !== false;
-  const showDescription = layout.showCategoryDescription !== false;
-  const showMarks = layout.showCategoryMarks !== false;
+  const numberOverride = boolOrNull(q.show_category_number);
+  const titleOverride = boolOrNull(q.show_category_title);
+  const descriptionOverride = boolOrNull(q.show_category_description);
+  const marksOverride = boolOrNull(q.show_category_marks);
+  const showNumber = resolveVisibility(numberOverride, layout.showCategoryTitle !== false);
+  const showTitle = resolveVisibility(titleOverride, layout.showCategoryTitle !== false);
+  const showDescription = resolveVisibility(descriptionOverride, layout.showCategoryDescription !== false);
+  const showMarks = resolveVisibility(marksOverride, layout.showCategoryMarks !== false);
   const autoMarksLabel = autoCategoryMarksLabel({
     count: categoryMarkCount ?? 0,
     each: categoryMarkEach,
@@ -426,10 +450,22 @@ function CategoryHeader({
 
   const hasHeading = showTitle || showMarks;
   const hasDescription = showDescription && (editing || !!hint);
-  if (!hasHeading && !hasDescription) return null;
+  if (!editing && !hasHeading && !hasDescription) return null;
 
   return (
     <div className="mb-2 pb-1.5 pt-0.5">
+      {editing && (
+        <div className="mb-1 flex flex-wrap items-center gap-1 print:hidden">
+          <span className="text-[10px] font-medium text-slate-400">দেখান:</span>
+          <button type="button" onClick={() => onToggleNumber?.(!showNumber)} className={cn('rounded border px-1.5 py-0.5 text-[10px] font-medium', showNumber ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-400 line-through')}>ক্রমিক</button>
+          <button type="button" onClick={() => onToggleTitle?.(!showTitle)} className={cn('rounded border px-1.5 py-0.5 text-[10px] font-medium', showTitle ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-400 line-through')}>নাম</button>
+          <button type="button" onClick={() => onToggleDescription?.(!showDescription)} className={cn('rounded border px-1.5 py-0.5 text-[10px] font-medium', showDescription ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-400 line-through')}>নির্দেশনা</button>
+          <button type="button" onClick={() => onToggleMarks?.(!showMarks)} className={cn('rounded border px-1.5 py-0.5 text-[10px] font-medium', showMarks ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-400 line-through')}>নম্বর</button>
+          {(numberOverride !== null || titleOverride !== null || descriptionOverride !== null || marksOverride !== null) && (
+            <button type="button" onClick={() => onResetVisibility?.()} className="ml-1 text-[10px] text-slate-500 underline hover:text-slate-700" title="গ্লোবাল সেটিং অনুসরণ করবে">স্বয়ংক্রিয়</button>
+          )}
+        </div>
+      )}
       {hasHeading && (
         <div className="flex items-start justify-between gap-3">
           {showTitle ? (
@@ -437,7 +473,7 @@ function CategoryHeader({
               className="flex min-w-0 flex-1 items-baseline gap-1 font-bold leading-snug text-slate-900"
               style={{ fontSize: `${Math.round((questionPt + 0.5) * 10) / 10}pt` }}
             >
-              {editing ? (
+              {showNumber && (editing ? (
                 <SerialEditor
                   value={number ?? 1}
                   onChange={onNumber}
@@ -446,7 +482,7 @@ function CategoryHeader({
                 />
               ) : (
                 <span className="shrink-0">{serial}.</span>
-              )}
+              ))}
               {title && <span className="min-w-0">{title}</span>}
             </h4>
           ) : (
@@ -635,6 +671,7 @@ function QuestionBlock({
   onSerial,
   onEdit,
   onRemove,
+  onToggleMarks,
   narrow: forceNarrow,
 }) {
   const dir = q.dir || dirOf(q.lang);
@@ -651,7 +688,8 @@ function QuestionBlock({
   const answerTextAlign = answerAlign || undefined;
   const solutionTextAlign = solutionAlign || undefined;
   const texts = paperTexts(layout.paperLang);
-  const showMarks = !!layout.showQuestionMarks;
+  const marksOverride = boolOrNull(q.show_marks);
+  const showMarks = resolveVisibility(marksOverride, !!layout.showQuestionMarks);
   const marksLabel = formatNumber(Number(q.marks) || 0, layout.numberFormat);
   const stretch =
     editing ||
@@ -691,6 +729,29 @@ function QuestionBlock({
       >
         {editing && (
           <div className="mb-1 flex flex-wrap items-center justify-end gap-1 print:hidden">
+            <button
+              type="button"
+              onClick={() => onToggleMarks?.(!showMarks)}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium',
+                showMarks
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-white text-slate-400 line-through'
+              )}
+              title={showMarks ? 'এই প্রশ্নের নম্বর লুকান' : 'এই প্রশ্নের নম্বর দেখান'}
+            >
+              নম্বর
+            </button>
+            {marksOverride !== null && (
+              <button
+                type="button"
+                onClick={() => onToggleMarks?.(null)}
+                className="text-[10px] text-slate-500 underline hover:text-slate-700"
+                title="গ্লোবাল সেটিং অনুসরণ করবে"
+              >
+                স্বয়ংক্রিয়
+              </button>
+            )}
             {onEdit && (
               <button
                 type="button"
@@ -960,7 +1021,7 @@ function PageWatermark({ watermark, logo, image, textScale = 1 }) {
   );
 }
 
-function MarginGuides({ dims, margin, bodyMargin, onChange }) {
+function MarginGuides({ dims, margin, bodyMarginX, bodyMarginY, onChange }) {
   const [dragging, setDragging] = useState(false);
   const startRef = useRef(null);
 
@@ -973,27 +1034,37 @@ function MarginGuides({ dims, margin, bodyMargin, onChange }) {
     const page = event.currentTarget.closest('[data-paper-page]');
     if (!page) return;
     const rect = page.getBoundingClientRect();
-    if (!rect.width) return;
-    const mmPerPx = dims.width / rect.width;
+    if (!rect.width || !rect.height) return;
+    const mmPerPxX = dims.width / rect.width;
+    const mmPerPxY = dims.height / rect.height;
     startRef.current = {
       kind,
       side,
       startX: event.clientX,
+      startY: event.clientY,
       margin,
-      bodyMargin,
-      mmPerPx,
+      bodyMarginX,
+      bodyMarginY,
+      mmPerPxX,
+      mmPerPxY,
     };
     setDragging(true);
 
     const move = (ev) => {
       const start = startRef.current;
       if (!start) return;
-      const forward = (ev.clientX - start.startX) * start.mmPerPx;
-      const delta = start.side === 'left' ? forward : -forward;
       if (start.kind === 'page') {
+        const forward = (ev.clientX - start.startX) * start.mmPerPxX;
+        const delta = start.side === 'left' ? forward : -forward;
         onChange({ margin: clampMm(start.margin + delta) });
+      } else if (start.side === 'left' || start.side === 'right') {
+        const forward = (ev.clientX - start.startX) * start.mmPerPxX;
+        const delta = start.side === 'left' ? forward : -forward;
+        onChange({ bodyMarginX: clampMm(start.bodyMarginX + delta), bodyMargin: clampMm(start.bodyMarginX + delta) });
       } else {
-        onChange({ bodyMargin: clampMm(start.bodyMargin + delta) });
+        const forward = (ev.clientY - start.startY) * start.mmPerPxY;
+        const delta = start.side === 'top' ? forward : -forward;
+        onChange({ bodyMarginY: clampMm(start.bodyMarginY + delta) });
       }
     };
     const finish = () => {
@@ -1008,16 +1079,26 @@ function MarginGuides({ dims, margin, bodyMargin, onChange }) {
     window.addEventListener('pointercancel', finish);
   };
 
-  const bodyOffset = margin + bodyMargin;
+  const bodyOffsetX = margin + bodyMarginX;
+  const bodyOffsetY = margin + bodyMarginY;
   const handleClass =
     'pointer-events-auto absolute h-20 w-5 touch-none cursor-ew-resize rounded-full border border-white/80 bg-white/90 shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300';
   const bodyHandleClass =
     'pointer-events-auto absolute bottom-2 h-20 w-5 touch-none cursor-ew-resize rounded-full border border-white/80 bg-white/90 shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300';
+  const vHandleClass =
+    'pointer-events-auto absolute w-20 h-5 touch-none cursor-ns-resize rounded-full border border-white/80 bg-white/90 shadow-sm transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300';
   const grip = (
     <span className="mx-auto flex h-full w-full flex-col items-center justify-center gap-0.5">
       <span className="h-0.5 w-2 rounded-full bg-slate-400" />
       <span className="h-0.5 w-2 rounded-full bg-slate-400" />
       <span className="h-0.5 w-2 rounded-full bg-slate-400" />
+    </span>
+  );
+  const gripH = (
+    <span className="mx-auto flex h-full w-full items-center justify-center gap-0.5">
+      <span className="h-2 w-0.5 rounded-full bg-slate-400" />
+      <span className="h-2 w-0.5 rounded-full bg-slate-400" />
+      <span className="h-2 w-0.5 rounded-full bg-slate-400" />
     </span>
   );
 
@@ -1028,63 +1109,19 @@ function MarginGuides({ dims, margin, bodyMargin, onChange }) {
         dragging && 'select-none'
       )}
     >
-      <div
-        className="absolute inset-y-0 border-l border-dashed border-indigo-400/70"
-        style={{ left: `${margin}mm` }}
-      />
-      <div
-        className="absolute inset-y-0 border-r border-dashed border-indigo-400/70"
-        style={{ right: `${margin}mm` }}
-      />
-      <div
-        className="absolute inset-y-0 border-l border-dashed border-emerald-400/80"
-        style={{ left: `${bodyOffset}mm` }}
-      />
-      <div
-        className="absolute inset-y-0 border-r border-dashed border-emerald-400/80"
-        style={{ right: `${bodyOffset}mm` }}
-      />
+      <div className="absolute inset-y-0 border-l border-dashed border-indigo-400/70" style={{ left: `${margin}mm` }} />
+      <div className="absolute inset-y-0 border-r border-dashed border-indigo-400/70" style={{ right: `${margin}mm` }} />
+      <div className="absolute inset-y-0 border-l border-dashed border-emerald-400/80" style={{ left: `${bodyOffsetX}mm` }} />
+      <div className="absolute inset-y-0 border-r border-dashed border-emerald-400/80" style={{ right: `${bodyOffsetX}mm` }} />
+      <div className="absolute inset-x-0 border-t border-dashed border-emerald-400/80" style={{ top: `${bodyOffsetY}mm` }} />
+      <div className="absolute inset-x-0 border-b border-dashed border-emerald-400/80" style={{ bottom: `${bodyOffsetY}mm` }} />
 
-      <button
-        type="button"
-        aria-label="পৃষ্ঠার বাম মার্জিন টেনে বদলান"
-        title="পৃষ্ঠার মার্জিন"
-        onPointerDown={begin('page', 'left')}
-        className={cn(handleClass, 'top-2 -translate-x-1/2')}
-        style={{ left: `${margin}mm` }}
-      >
-        {grip}
-      </button>
-      <button
-        type="button"
-        aria-label="পৃষ্ঠার ডান মার্জিন টেনে বদলান"
-        title="পৃষ্ঠার মার্জিন"
-        onPointerDown={begin('page', 'right')}
-        className={cn(handleClass, 'top-2 translate-x-1/2')}
-        style={{ right: `${margin}mm` }}
-      >
-        {grip}
-      </button>
-      <button
-        type="button"
-        aria-label="মূল অংশের বাম মার্জিন টেনে বদলান"
-        title="মূল অংশের মার্জিন"
-        onPointerDown={begin('body', 'left')}
-        className={cn(bodyHandleClass, '-translate-x-1/2')}
-        style={{ left: `${bodyOffset}mm` }}
-      >
-        {grip}
-      </button>
-      <button
-        type="button"
-        aria-label="মূল অংশের ডান মার্জিন টেনে বদলান"
-        title="মূল অংশের মার্জিন"
-        onPointerDown={begin('body', 'right')}
-        className={cn(bodyHandleClass, 'translate-x-1/2')}
-        style={{ right: `${bodyOffset}mm` }}
-      >
-        {grip}
-      </button>
+      <button type="button" aria-label="পৃষ্ঠার বাম মার্জিন টেনে বদলান" title="পৃষ্ঠার মার্জিন" onPointerDown={begin('page', 'left')} className={cn(handleClass, 'top-2 -translate-x-1/2')} style={{ left: `${margin}mm` }}>{grip}</button>
+      <button type="button" aria-label="পৃষ্ঠার ডান মার্জিন টেনে বদলান" title="পৃষ্ঠার মার্জিন" onPointerDown={begin('page', 'right')} className={cn(handleClass, 'top-2 translate-x-1/2')} style={{ right: `${margin}mm` }}>{grip}</button>
+      <button type="button" aria-label="মূল অংশের বাম মার্জিন টেনে বদলান" title="মূল অংশের অনুভূমিক মার্জিন" onPointerDown={begin('body', 'left')} className={cn(bodyHandleClass, '-translate-x-1/2')} style={{ left: `${bodyOffsetX}mm` }}>{grip}</button>
+      <button type="button" aria-label="মূল অংশের ডান মার্জিন টেনে বদলান" title="মূল অংশের অনুভূমিক মার্জিন" onPointerDown={begin('body', 'right')} className={cn(bodyHandleClass, 'translate-x-1/2')} style={{ right: `${bodyOffsetX}mm` }}>{grip}</button>
+      <button type="button" aria-label="মূল অংশের উপরের মার্জিন টেনে বদলান" title="মূল অংশের উল্লম্ব মার্জিন" onPointerDown={begin('body', 'top')} className={cn(vHandleClass, 'left-2 -translate-y-1/2')} style={{ top: `${bodyOffsetY}mm` }}>{gripH}</button>
+      <button type="button" aria-label="মূল অংশের নিচের মার্জিন টেনে বদলান" title="মূল অংশের উল্লম্ব মার্জিন" onPointerDown={begin('body', 'bottom')} className={cn(vHandleClass, 'left-2 translate-y-1/2')} style={{ bottom: `${bodyOffsetY}mm` }}>{gripH}</button>
     </div>
   );
 }
@@ -1147,6 +1184,11 @@ function PaperContent({
             'serial',
             'category_serial',
             'category_marks',
+            'show_marks',
+            'show_category_number',
+            'show_category_title',
+            'show_category_description',
+            'show_category_marks',
             'id',
             'kind',
             'type',
@@ -1375,6 +1417,28 @@ function PaperContent({
       };
     });
 
+  const patchCategoryField = (q, field, value) =>
+    patch((prev) => {
+      const key = categoryKey(q);
+      return {
+        ...prev,
+        questions: (prev.questions || []).map((question) =>
+          categoryKey(question) === key ? { ...question, [field]: value } : question
+        ),
+      };
+    });
+
+  const patchCategoryFields = (q, fields) =>
+    patch((prev) => {
+      const key = categoryKey(q);
+      return {
+        ...prev,
+        questions: (prev.questions || []).map((question) =>
+          categoryKey(question) === key ? { ...question, ...fields } : question
+        ),
+      };
+    });
+
   const finishEditing = async () => {
     await saveNow();
     setEditing(false);
@@ -1410,25 +1474,22 @@ function PaperContent({
       ? DEFAULT_LAYOUT.margin
       : clampMm(l.margin);
   const contentWidth = Math.max(20, dims.width - margin * 2);
-  const requestedBodyMargin =
-    l.bodyMargin === '' || l.bodyMargin == null
-      ? DEFAULT_LAYOUT.bodyMargin
-      : clampMm(l.bodyMargin);
-  const bodyMargin = Math.min(
-    requestedBodyMargin,
-    Math.max(
-      0,
-      Math.min(
-        (contentWidth - 20) / 2,
-        (dims.height - margin * 2 - 30) / 2
-      )
-    )
+  const bodyMargins = paperBodyMargins(l);
+  const bodyMarginX = Math.min(
+    bodyMargins.x,
+    Math.max(0, (contentWidth - 20) / 2)
   );
-  const bodyWidth = Math.max(10, contentWidth - bodyMargin * 2);
+  const bodyMarginY = Math.min(
+    bodyMargins.y,
+    Math.max(0, (dims.height - margin * 2 - 30) / 2)
+  );
+  // Backward-compatible alias (horizontal) used by older layout math.
+  const bodyMargin = bodyMarginX;
+  const bodyWidth = Math.max(10, contentWidth - bodyMarginX * 2);
   const twoCols = l.columns === 2;
   const colWidth = twoCols ? (bodyWidth - COLUMN_GAP_MM) / 2 : bodyWidth;
   const copyWidth = (contentWidth - COPY_GAP_MM) / 2;
-  const copyBodyWidth = Math.max(10, copyWidth - bodyMargin * 2);
+  const copyBodyWidth = Math.max(10, copyWidth - bodyMarginX * 2);
   const twoUpCandidate = l.orientation === 'landscape' && !!l.twoUp && !editing;
   const pageName = PAGE_SIZES[l.pageSize]?.label || 'A4';
   const orientationName = l.orientation === 'landscape' ? 'আড়াআড়ি' : 'খাড়া';
@@ -1485,7 +1546,7 @@ function PaperContent({
     const compute = () => {
       if (!alive) return;
       const contentHeight =
-        (dims.height - margin * 2 - bodyMargin * 2) * MM_TO_PX - PAGE_SLACK_PX;
+        (dims.height - margin * 2 - bodyMarginY * 2) * MM_TO_PX - PAGE_SLACK_PX;
       const normal = measure('[data-measure-root="normal"]');
       const normalPages = normal
         ? paginateQuestions(normal.heights, {
@@ -1542,7 +1603,8 @@ function PaperContent({
     dims.width,
     dims.height,
     margin,
-    bodyMargin,
+    bodyMarginX,
+    bodyMarginY,
     bodyWidth,
     twoCols,
     headerShown,
@@ -1575,6 +1637,8 @@ function PaperContent({
         number: item.q.number,
       }),
     onRemove: () => removeQuestion(item.sourceIndex),
+    onToggleMarks: (value) =>
+      patchQuestion(item.sourceIndex, { show_marks: value }),
   });
   const copyQuestionProps = (item, index) => ({
     ...questionProps(item, index),
@@ -1594,6 +1658,18 @@ function PaperContent({
       categoryMarkTotal={item.categoryMarkTotal}
       onMarks={(value) => patchCategoryMarks(item.q, value)}
       onDescription={(value) => patchCategoryDescription(item.q, value)}
+      onToggleNumber={(value) => patchCategoryField(item.q, 'show_category_number', value)}
+      onToggleTitle={(value) => patchCategoryField(item.q, 'show_category_title', value)}
+      onToggleDescription={(value) => patchCategoryField(item.q, 'show_category_description', value)}
+      onToggleMarks={(value) => patchCategoryField(item.q, 'show_category_marks', value)}
+      onResetVisibility={() =>
+        patchCategoryFields(item.q, {
+          show_category_number: null,
+          show_category_title: null,
+          show_category_description: null,
+          show_category_marks: null,
+        })
+      }
     />
   );
   const renderPaperItem = (item, index, props, keyPrefix) => (
@@ -1811,7 +1887,7 @@ function PaperContent({
 
                         <div
                           className="relative z-10 min-h-0 flex-1"
-                          style={{ padding: `${bodyMargin}mm` }}
+                          style={{ padding: `${bodyMarginY}mm ${bodyMarginX}mm` }}
                         >
                           {(page.questions || []).map((questionIndex) => {
                             const item = viewItems[questionIndex];
@@ -1847,7 +1923,7 @@ function PaperContent({
                     {page.answerKey ? (
                       <div
                         className="relative z-10 min-h-0 flex-1"
-                        style={{ padding: `${bodyMargin}mm` }}
+                        style={{ padding: `${bodyMarginY}mm ${bodyMarginX}mm` }}
                       >
                         <AnswerKeyBlock
                           entries={viewAnswerKey}
@@ -1862,7 +1938,7 @@ function PaperContent({
                         style={{
                           gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)',
                           columnGap: `${COLUMN_GAP_MM}mm`,
-                          padding: `${bodyMargin}mm`,
+                          padding: `${bodyMarginY}mm ${bodyMarginX}mm`,
                         }}
                       >
                         {(page.columns || []).map((column, columnIndex) => (
@@ -1883,7 +1959,7 @@ function PaperContent({
                     ) : (
                       <div
                         className="relative z-10 min-h-0 flex-1"
-                        style={{ padding: `${bodyMargin}mm` }}
+                        style={{ padding: `${bodyMarginY}mm ${bodyMarginX}mm` }}
                       >
                         {(page.questions || []).map((questionIndex) => {
                           const item = viewItems[questionIndex];
@@ -1914,7 +1990,8 @@ function PaperContent({
                 <MarginGuides
                   dims={dims}
                   margin={margin}
-                  bodyMargin={bodyMargin}
+                  bodyMarginX={bodyMarginX}
+                  bodyMarginY={bodyMarginY}
                   onChange={onLayoutChange}
                 />
               )}

@@ -13,6 +13,7 @@ import {
   QUESTION_MARKER_STYLES,
   WATERMARK_COLOR_OPTIONS,
   WATERMARK_MODES,
+  paperBodyMargins,
   watermarkSettings,
 } from '../../lib/paperLayout.js';
 import { API } from '../../lib/api.js';
@@ -182,6 +183,7 @@ export function PaperLayoutPanel({
     headings: { ...DEFAULT_LAYOUT.headings, ...(layout?.headings || {}) },
     watermark: watermarkSettings(layout?.watermark),
   };
+  const bodyMargins = paperBodyMargins(l);
   const twoUpOn = l.orientation === 'landscape' && !!l.twoUp;
   const [presets, setPresets] = useState([]);
   const [presetsLoading, setPresetsLoading] = useState(true);
@@ -427,20 +429,42 @@ export function PaperLayoutPanel({
           </Field>
           <Field
             label="মূল অংশের মার্জিন (মিমি)"
-            hint="হেডারের নিচের প্রশ্ন অংশে অতিরিক্ত"
+            hint="হেডারের নিচের প্রশ্ন অংশে অতিরিক্ত (অনুভূমিক / উল্লম্ব)"
           >
-            <Input
-              type="number"
-              min="0"
-              max="60"
-              step="0.5"
-              value={l.bodyMargin ?? 0}
-              onChange={(e) =>
-                onChange({
-                  bodyMargin: e.target.value === '' ? '' : Number(e.target.value),
-                })
-              }
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-slate-500">অনুভূমিক (বাম-ডান)</span>
+                <Input
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="0.5"
+                  value={bodyMargins.x}
+                  onChange={(e) =>
+                    onChange({
+                      bodyMarginX: e.target.value === '' ? '' : Number(e.target.value),
+                      // keep legacy in sync for older consumers
+                      bodyMargin: e.target.value === '' ? '' : Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] text-slate-500">উল্লম্ব (উপরে-নিচে)</span>
+                <Input
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="0.5"
+                  value={bodyMargins.y}
+                  onChange={(e) =>
+                    onChange({
+                      bodyMarginY: e.target.value === '' ? '' : Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
+            </div>
           </Field>
         </div>
 
