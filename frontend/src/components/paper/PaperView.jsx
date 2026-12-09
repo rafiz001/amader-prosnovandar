@@ -15,6 +15,7 @@ import {
   paperFontSizes,
   paperTexts,
   questionMarker,
+  questionMarkerStyleForCategory,
   watermarkSettings,
 } from '../../lib/paperLayout.js';
 import { cn, dirOf } from '../../lib/utils.js';
@@ -548,7 +549,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
   const fullMarksValue = textOr(meta.full_marks, values.fullMarks);
   const showMarksRow =
     (h.time || h.fullMarks) && (editing || values.time || values.fullMarks);
-  const { headerPt, titlePt } = paperFontSizes(layout);
+  const { headerPt, institutePt } = paperFontSizes(layout);
   const texts = paperTexts(layout.paperLang);
 
   return (
@@ -557,6 +558,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
         (editing ? (
           <input
             className={cn(EDIT_INPUT, 'text-center text-xl font-bold')}
+            style={{ fontSize: `${institutePt}pt` }}
             value={inst.name || ''}
             onChange={(e) => onInstitute({ name: e.target.value })}
             placeholder="প্রতিষ্ঠানের নাম"
@@ -564,7 +566,7 @@ function PaperHeader({ paper, layout, fmt, values, editing, onInstitute, onMeta 
         ) : values.institute ? (
           <h2
             className="text-xl font-bold tracking-tight text-slate-900"
-            style={{ fontSize: `${titlePt}pt` }}
+            style={{ fontSize: `${institutePt}pt` }}
           >
             {values.institute}
           </h2>
@@ -718,7 +720,7 @@ function QuestionBlock({
         <QuestionMarker
           marker={questionMarker(
             q.number ?? index + 1,
-            layout.questionMarkerStyle,
+            questionMarkerStyleForCategory(layout, q),
             layout.numberFormat
           )}
         />

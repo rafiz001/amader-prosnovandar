@@ -49,6 +49,9 @@ export const QUESTION_MARKER_STYLES = [
   { value: 'upper-circle', label: 'Ⓐ' },
   { value: 'lower-dot', label: 'a.' },
   { value: 'lower', label: 'a' },
+  { value: 'lower-circle', label: 'ⓐ' },
+  { value: 'bengali-dot', label: 'ক.' },
+  { value: 'bengali', label: 'ক' },
   { value: 'bengali-circle', label: 'ক (বৃত্ত)' },
   { value: 'roman-upper-dot', label: 'I.' },
   { value: 'roman-upper', label: 'I' },
@@ -237,11 +240,13 @@ export const DEFAULT_LAYOUT = {
   showMarginGuides: true,
   questionFontPt: 10,
   headerFontPt: 10.5,
+  instituteFontPt: 0,
   questionGap: 4,
   align: '',
   paperLang: 'bn',
   numberFormat: 'bangla',
   questionMarkerStyle: 'circle',
+  categoryMarkerStyles: {},
   markerStyle: 'bengali-dot',
   showQuestionMarks: false,
   showCategoryTitle: true,
@@ -308,11 +313,36 @@ export function paperFontSizes(layout = DEFAULT_LAYOUT) {
     40,
     Math.max(4, positive(source.headerFontPt, DEFAULT_LAYOUT.headerFontPt))
   );
+  const titlePt = Math.round(headerPt * 1.4 * 10) / 10;
+  const institutePt = Math.min(
+    40,
+    Math.max(4, positive(source.instituteFontPt, titlePt))
+  );
   return {
     questionPt,
     headerPt,
-    titlePt: Math.round(headerPt * 1.4 * 10) / 10,
+    titlePt,
+    institutePt,
   };
+}
+
+/// Question number marker style for a category. Falls back to the paper-wide
+/// style when the category has no override.
+export function questionMarkerStyleForCategory(layout, question) {
+  const source = layout && typeof layout === 'object' ? layout : {};
+  const styles = source.categoryMarkerStyles;
+  const key = categoryKey(question);
+  const own = styles && typeof styles === 'object' ? styles[key] : '';
+  if (
+    typeof own === 'string' &&
+    QUESTION_MARKER_STYLES.some((option) => option.value === own)
+  ) {
+    return own;
+  }
+  const fallback = source.questionMarkerStyle;
+  return QUESTION_MARKER_STYLES.some((option) => option.value === fallback)
+    ? fallback
+    : DEFAULT_LAYOUT.questionMarkerStyle;
 }
 
 export function watermarkSettings(watermark) {

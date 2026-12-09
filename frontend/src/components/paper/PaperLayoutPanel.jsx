@@ -14,6 +14,7 @@ import {
   WATERMARK_COLOR_OPTIONS,
   WATERMARK_MODES,
   paperBodyMargins,
+  paperFontSizes,
   watermarkSettings,
 } from '../../lib/paperLayout.js';
 import { API } from '../../lib/api.js';
@@ -184,6 +185,11 @@ export function PaperLayoutPanel({
     watermark: watermarkSettings(layout?.watermark),
   };
   const bodyMargins = paperBodyMargins(l);
+  const { institutePt } = paperFontSizes(l);
+  const categoryMarkerStyles =
+    l.categoryMarkerStyles && typeof l.categoryMarkerStyles === 'object'
+      ? l.categoryMarkerStyles
+      : {};
   const twoUpOn = l.orientation === 'landscape' && !!l.twoUp;
   const [presets, setPresets] = useState([]);
   const [presetsLoading, setPresetsLoading] = useState(true);
@@ -217,6 +223,13 @@ export function PaperLayoutPanel({
 
   const setWatermark = (changes) =>
     onChange({ watermark: { ...l.watermark, ...changes } });
+
+  const setCategoryMarkerStyle = (key, value) => {
+    const next = { ...categoryMarkerStyles };
+    if (value) next[key] = value;
+    else delete next[key];
+    onChange({ categoryMarkerStyles: next });
+  };
 
   const onPickWatermarkImage = async (file) => {
     if (!file || file.size > MAX_IMAGE) return;
@@ -503,12 +516,31 @@ export function PaperLayoutPanel({
 
         <Field
           label="হেডারের লেখার আকার (pt)"
-          hint="প্রতিষ্ঠান, শ্রেণি, বিষয়, পরিচিতি, সময় ও পূর্ণমান"
+          hint="শ্রেণি, বিষয়, পরিচিতি, সময় ও পূর্ণমান"
         >
           <PtStepper
             value={l.headerFontPt}
             onChange={(headerFontPt) => onChange({ headerFontPt })}
           />
+        </Field>
+
+        <Field
+          label="প্রতিষ্ঠানের নামের আকার (pt)"
+          hint="শুধু প্রতিষ্ঠানের নামের জন্য আলাদা আকার"
+        >
+          <PtStepper
+            value={institutePt}
+            onChange={(instituteFontPt) => onChange({ instituteFontPt })}
+          />
+          {Number(l.instituteFontPt) > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange({ instituteFontPt: 0 })}
+              className="mt-1 text-[11px] text-indigo-600 hover:underline"
+            >
+              হেডারের আকার অনুসরণ করবে
+            </button>
+          )}
         </Field>
 
         <Field
@@ -598,6 +630,55 @@ export function PaperLayoutPanel({
             ))}
           </Select>
         </Field>
+
+        {categories.length > 0 && (
+          <div className="rounded-lg border border-slate-200 p-2">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-600">
+                বিভাগভিত্তিক প্রশ্নের চিহ্ন
+              </p>
+              {Object.keys(categoryMarkerStyles).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange({ categoryMarkerStyles: {} })}
+                  className="text-[11px] text-indigo-600 hover:underline"
+                >
+                  সাধারণ চিহ্ন
+                </button>
+              )}
+            </div>
+            <p className="mb-1.5 text-[11px] text-slate-500">
+              প্রতিটি বিভাগের প্রশ্নের নম্বরের চিহ্ন আলাদা করুন; স্বয়ংক্রিয় রাখলে
+              উপরের সাধারণ চিহ্ন ব্যবহার হবে।
+            </p>
+            <div className="space-y-1.5">
+              {categories.map((category) => (
+                <div key={category.key} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-700">
+                    {category.label}
+                  </span>
+                  <div className="w-32 shrink-0">
+                    <Select
+                      value={categoryMarkerStyles[category.key] || ''}
+                      onChange={(e) =>
+                        setCategoryMarkerStyle(category.key, e.target.value)
+                      }
+                      aria-label={`${category.label} বিভাগের প্রশ্নের চিহ্ন`}
+                      className="px-2 py-1 text-xs"
+                    >
+                      <option value="">স্বয়ংক্রিয়</option>
+                      {QUESTION_MARKER_STYLES.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <Field label="বিকল্পের চিহ্ন">
           <Select
